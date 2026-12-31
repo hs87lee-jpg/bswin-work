@@ -110,7 +110,7 @@ iframe.view{width:100%;height:640px;border:1px solid var(--line);border-radius:1
 const API_URL = 'https://script.google.com/macros/s/AKfycbzpf9jmXAabpV4s5AZy59204daTxiIK11G4x3b461Q7wXGXCJAa2W4Mp1OF7amTVL8g/exec';
 const CLIENT_ID = '';
 
-let S = null, view = '홈', issue = null, book = null, find = { q: '', gu: '', kind: '', change: '' }, news = '전체', docName = '', blanks = {}, pending = 0;
+let S = null, view = '홈', issue = null, book = null, find = { q: '', gu: '', kind: '', change: '' }, news = '전체', feeds = {}, month = '', docName = '', blanks = {}, pending = 0;
 const $ = q => document.querySelector(q);
 const h = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const link = u => /^https?:\/\//i.test(u) ? h(u) : '';
@@ -167,7 +167,7 @@ async function refresh() {
 }
 
 // ---------- 로그인 ----------
-function signOut() { localStorage.removeItem('token'); localStorage.removeItem('state'); S = null; book = null; showLogin(); }
+function signOut() { localStorage.removeItem('token'); localStorage.removeItem('state'); S = null; book = null; feeds = {}; showLogin(); }
 function showLogin() {
   $('#app').hidden = true; $('#login').hidden = false;
   if (!CLIENT_ID) { $('#gbtn').textContent = '구글 로그인 설정이 아직 끝나지 않았습니다.'; return; }
@@ -230,7 +230,7 @@ const itemRow = n => `<div class="row"><input type="checkbox" id="n${h(n.ID)}" d
 const writeBox = (id, name, long) => `<label class="f wide">${name}${long ? `<textarea data-save="설정|${id}|값">${h(S.settings[id])}</textarea>` : `<input data-save="설정|${id}|값" value="${h(S.settings[id])}">`}</label>`;
 const result = story => `<div id="result">${issue && Boolean(issue.story) === story ? part('점검 결과', `<div class="glass pad">${issue.warnings.length ? `<ul style="padding-left:18px;list-style:disc">${issue.warnings.map(w => `<li>${h(w)}</li>`).join('')}</ul>` : '고칠 내용이 없습니다.'}</div><div class="tools" style="margin:12px 0">${btn('copyRich', '원고 복사(서식 포함)', true)}${btn('copyHtml', 'HTML 복사')}${btn('copySubject', '메일 제목 복사')}${btn('copyPrompt', '챗GPT 요청문 복사')}</div><iframe class="view" title="원고 미리보기" sandbox="allow-popups" srcdoc="${h('<base target="_blank">' + issue.html)}"></iframe>`) : ''}</div>`;
 const finishBox = (act, month) => part('발행 마무리', `<div class="glass pad"><p class="sub" style="margin-bottom:10px">스티비에서 발송한 뒤 눌러 주세요. 목표 실적이 1회 올라가고 다음 호로 넘어갑니다.</p>${btn(act, `${h(month)}월호 발행 완료`)}</div>`);
-const postRow = t => `<div class="row"><input type="checkbox" aria-label="${h(t.제목)} 담기" data-keep="${h(t.ID)}" ${t.선택 ? 'checked' : ''}><div class="grow"><div class="ttl">${out(t.링크, h(t.제목))}</div><div class="sub">${h(t.출처)} · ${t.작성일 ? h(t.작성일) : `${h(t.확인일)} 확인`}${t.확인일 === S.today ? ' · <strong>새 글</strong>' : ''}</div></div></div>`;
+const postRow = t => `<div class="row"><input type="checkbox" aria-label="${h(t.제목)} 담기" data-keep="${h(t.ID)}" ${t.선택 ? 'checked' : ''}><div class="grow"><div class="ttl">${out(t.링크, h(t.제목))}</div><div class="sub">${h(t.출처)} · ${t.작성일 ? h(t.작성일) : `${h(t.확인일)} 확인`}${t.마감일 ? (t.마감일 < S.today ? ' · 접수 마감' : ` · <strong>${short(t.마감일)} 마감</strong>`) : ''}${t.확인일 === S.today ? ' · <strong>새 글</strong>' : ''}</div></div></div>`;
 const newsSources = () => S.트렌드출처.filter(f => f.분류 === '복지 소식');
 const kpi = (to, i, name, text, note, good) => `<a class="kpi glass ${good ? 'go' : ''}" href="#${to}"><i>${icon(i)}</i><div><span>${name}</span><strong>${text}</strong><span>${note}</span></div></a>`;
 const kpis = () => {
@@ -325,10 +325,14 @@ const VIEWS = {
   '뉴스레터 성과': () => page('뉴스레터 성과', '스티비의 발송 결과를 호마다 옮겨 적습니다.', records('발송성과', '발송 결과', '적은 결과가 없습니다. 최근 호부터 넣어 보세요.')),
   '참고 자료': () => page('업무별 참고 자료', '학술 논문과 정부 자료입니다. 제목을 누르면 원문이나 내려받는 곳이 열립니다.', Object.keys(S.자료 || {}).map(k => refs(k).replace('참고 자료', h(k))).join('') || '<p class="glass empty">등록한 자료가 없습니다.</p>'),
   '복지 소식'() {
-    const from = newsSources(), kinds = [...new Set(from.map(f => f.쓰임새))], names = from.filter(f => news === '전체' || f.쓰임새 === news).map(f => f.이름), all = S.트렌드.filter(t => names.includes(t.출처)), kept = all.filter(t => t.선택);
-    return page('복지 소식', `매일 오전 9시에 ${from.length}곳의 새 소식을 모읍니다. ${S.소식시각 ? `마지막 업데이트 ${h(S.소식시각)}` : ''}`, `${S.소식실패 ? `<p class="glass pad late" style="margin-bottom:16px">읽지 못한 곳: ${h(S.소식실패)}</p>` : ''}<div class="chips" style="margin-bottom:18px">${['전체', ...kinds].map(k => `<button data-news="${h(k)}" aria-pressed="${k === news}">${h(k)}</button>`).join('')}</div>
-      ${kept.length ? part('담아 둔 소식', list(kept.map(postRow), '')) : ''}${part('최근 7일', list(all.filter(t => !t.선택).slice(0, 80).map(postRow), '모은 소식이 없습니다.'), `<span class="tag">${all.length - kept.length}건</span>`)}
-      ${part('소식을 모으는 곳', list(from.map(f => `<div class="row"><div class="grow">${out(f.주소, h(f.이름))}</div><span class="tag">${h(f.쓰임새)}</span></div>`), ''))}`, btn('news', '지금 업데이트', true));
+    month = month || S.today.slice(0, 7);
+    const from = newsSources(), kinds = [...new Set(from.map(f => f.쓰임새))], now = month === S.today.slice(0, 7), name = `${Number(month.slice(0, 4))}년 ${Number(month.slice(5))}월`, items = feeds[month];
+    const head = `<div class="tools" style="margin-bottom:18px;align-items:center">${btn('monthBack', '이전 달')}<strong>${name}</strong>${now ? '' : btn('monthNext', '다음 달')}</div>${S.소식실패 ? `<p class="glass pad late" style="margin-bottom:16px">읽지 못한 곳: ${h(S.소식실패)}</p>` : ''}`;
+    const say1 = `${name} 자료만 보여 줍니다. 채용과 공모는 접수 기간이 이 달에 걸치면 함께 나옵니다. 매일 오전 9시에 모으고, 체크해 담지 않은 자료는 100일 뒤 지웁니다.${S.소식시각 ? ` 마지막 업데이트 ${h(S.소식시각)}` : ''}`, go = btn('news', `${Number(month.slice(5))}월 자료 모으기`, true);
+    if (!items) { const m = month; api('getNews', m).then(r => { feeds[m] = r.items; if (view === '복지 소식' && month === m) draw(); }, e => say(e.message, true)); return page('복지 소식', say1, `${head}${'<div class="glass skel"></div>'.repeat(4)}`, go); }
+    const shown = from.filter(f => news === '전체' || f.쓰임새 === news), kept = items.filter(t => t.선택 && shown.some(f => f.이름 === t.출처)), count = k => items.filter(t => from.some(f => f.이름 === t.출처 && f.쓰임새 === k)).length;
+    return page('복지 소식', say1, `${head}<div class="chips" style="margin-bottom:18px">${['전체', ...kinds].map(k => `<button data-news="${h(k)}" aria-pressed="${k === news}">${h(k)} ${k === '전체' ? items.length : count(k)}</button>`).join('')}</div>
+      ${kept.length ? part('담아 둔 자료', list(kept.map(postRow), '')) : ''}${shown.map(f => { const l = items.filter(t => t.출처 === f.이름 && !t.선택), n = news === '전체' ? 3 : 20; return part(out(f.주소, h(f.이름)), `${list(l.slice(0, n).map(postRow), '이 달에 모은 자료가 없습니다.')}${l.length > n ? more(`${l.length - n}건 더 보기`, list(l.slice(n).map(postRow), '')) : ''}`, `<span class="tag">${h(f.쓰임새)}</span><span class="sub">${l.length}건</span>`); }).join('')}`, go);
   },
   '마케팅 트렌드'() {
     const skip = newsSources().map(f => f.이름), feeds = S.트렌드출처.filter(f => f.수집주소 && !skip.includes(f.이름)), posts = S.트렌드.filter(t => !skip.includes(t.출처)), kept = posts.filter(t => t.선택);
@@ -395,7 +399,8 @@ const ACTS = {
   link: b => { const f = S.기록.서식.find(x => x.ID === b.dataset.id); f.상태 = f.상태 === '연결' ? '해제' : '연결'; save('서식', f.ID, '상태', f.상태); draw(); },
   fill: b => call('fillTemplate', [b.dataset.id, day], r => { $('#made').innerHTML = `<p class="glass pad" style="margin-top:10px">${out(r.url, '새 문서 열기')}${r.filled ? '' : ' <span class="late">채울 자리({{날짜}} 등)를 찾지 못해 서식만 복사했습니다.</span>'}</p>`; }, '문서를 만들었습니다.'),
   signOut, reload: refresh,
-  collect: () => call('collectNow', [], gathered), trends: () => call('collectTrendsNow', [], gathered), news: () => call('collectNewsNow', [], gathered), leave: () => call('refreshLeave', [], update, '캘린더를 다시 읽었습니다.'),
+  collect: () => call('collectNow', [], gathered), trends: () => call('collectTrendsNow', [], gathered), news: () => { const m = month; call('collectNewsNow', [m], r => { feeds[m] = r.news.items; gathered(r); }); },
+  monthBack: () => { const [y, m] = month.split('-').map(Number); month = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; draw(); }, monthNext: () => { const [y, m] = month.split('-').map(Number); month = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; draw(); }, leave: () => call('refreshLeave', [], update, '캘린더를 다시 읽었습니다.'),
   build: () => call('buildIssue', [], built, '원고를 만들었습니다.'), buildStory: () => call('buildStory', [], built, '원고를 만들었습니다.'),
   copyRich: () => copy(issue.html.replace(/<[^>]+>/g, ' '), issue.html), copyHtml: () => copy(issue.html), copySubject: () => copy(issue.subject), copyPrompt: () => copy(issue.prompt),
   copyForm: b => copy(S.기획양식[b.dataset.name]), copyDoc: () => copy(fillDoc()),
@@ -427,7 +432,7 @@ document.addEventListener('change', e => {
   if (d.did) { const r = S.기록.일지.find(x => x.ID === d.did); r.상태 = on ? '완료' : '할 일'; save('일지', r.ID, '상태', r.상태); live(); }
   if ('day' in d && v) { day = v; draw(); }
   if (d.pick) { S.뉴스레터.find(n => n.ID === d.pick).선택 = on; stale(); save('뉴스레터', d.pick, '선택', on); live(); }
-  if (d.keep) { S.트렌드.find(t => t.ID === d.keep).선택 = on; save('트렌드', d.keep, '선택', on); }
+  if (d.keep) { [...S.트렌드, ...Object.values(feeds).flat()].filter(t => t.ID === d.keep).forEach(t => { t.선택 = on; }); save('트렌드', d.keep, '선택', on); }
   if (d.save) {
     const [tab, id, k] = d.save.split('|');
     if (tab === '설정') { S.settings[id] = v; stale(); }
