@@ -61,6 +61,7 @@ li:has(>.row>[data-done]:checked) .ttl{text-decoration:line-through;color:var(--
 details.more>summary{display:inline-flex;align-items:center;gap:5px;min-height:36px;font-size:14px;color:var(--deep);cursor:pointer;list-style:none}details.more>summary svg{width:16px;height:16px}
 details.rec>summary{display:flex;gap:12px;align-items:center;padding:13px 16px;cursor:pointer;list-style:none}details.rec>summary:hover{background:rgba(0,118,192,.05)}.prep{display:flex;align-items:flex-start}.prep>input{margin:16px 0 0 16px;flex:none}.prep>details{flex:1;min-width:0}.plainlink{border:0;background:none;padding:4px 0;cursor:pointer;color:inherit;font-size:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px}details.rec>summary .grow{flex:1;min-width:0}
 .lv{display:flex;gap:12px;align-items:center;padding:12px 4px 6px;font-weight:700}.lv .grow{flex:1;min-width:0}.lv small{font-weight:400;color:var(--sub)}.lv .plainlink{color:var(--ink)}.lvbox .lvbox{margin-left:10px;padding-left:12px;border-left:2px solid var(--line)}
+.grid{border-collapse:collapse;font-size:14px;background:#fff}.grid :is(th,td){border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top;white-space:pre-line;min-width:90px}.grid th{background:var(--tint)}
 .step{display:flex;gap:10px;padding:7px 0}.step:has(:checked) span{color:var(--sub);text-decoration:line-through}
 .fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;padding:16px}.fields .wide{grid-column:1/-1}.fields .end{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
 label.f{display:block;font-size:14px;font-weight:500}label.f>:is(input,select,textarea){display:block;margin-top:4px;font-size:15px;font-weight:400}
@@ -111,7 +112,7 @@ iframe.view{width:100%;height:640px;border:1px solid var(--line);border-radius:1
 const API_URL = 'https://script.google.com/macros/s/AKfycbzpf9jmXAabpV4s5AZy59204daTxiIK11G4x3b461Q7wXGXCJAa2W4Mp1OF7amTVL8g/exec';
 const CLIENT_ID = '14763188681-i0g9jtvm22rk9q3975g81l016os5om3l.apps.googleusercontent.com';
 
-let S = null, view = '홈', issue = null, book = null, find = { q: '', gu: '', kind: '', change: '' }, news = '전체', prep = '', cases = null, region = '', cut = '사업별', feeds = {}, month = '', docName = '', blanks = {}, pending = 0;
+let S = null, view = '홈', issue = null, book = null, find = { q: '', gu: '', kind: '', change: '' }, news = '전체', prep = '', cases = null, region = '', cut = '사업별', up = null, who = { 사업: '', 분류: '', 상태: '', 순서: '다음 연락일순' }, feeds = {}, month = '', docName = '', blanks = {}, pending = 0;
 const $ = q => document.querySelector(q);
 const h = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const link = u => /^https?:\/\//i.test(u) ? h(u) : '';
@@ -168,7 +169,7 @@ async function refresh() {
 }
 
 // ---------- 로그인 ----------
-function signOut() { localStorage.removeItem('token'); localStorage.removeItem('state'); S = null; book = null; cases = null; feeds = {}; showLogin(); }
+function signOut() { localStorage.removeItem('token'); localStorage.removeItem('state'); S = null; book = null; cases = null; up = null; feeds = {}; showLogin(); }
 function showLogin() {
   $('#app').hidden = true; $('#login').hidden = false;
   if (!CLIENT_ID) { $('#gbtn').textContent = '구글 로그인 설정이 아직 끝나지 않았습니다.'; return; }
@@ -269,6 +270,102 @@ function records(tab, title, none, form) {
     + (form ? '' : `<section class="glass pad">${more('새로 추가', `<form class="fields" style="padding:12px 0 0" data-form="addRecord" data-tab="${tab}">${cols.map((c, i) => field(c, `name="${i}" ${i ? '' : 'required'}`)).join('')}<div class="end"><button class="btn main">추가</button></div></form>`, !rows.length)}</section>`);
 }
 
+// ---------- 후원처와 엑셀 ----------
+const SPONSOR_STATES = ['연락 전', '연락함', '검토 중', '약정', '입금 완료', '거절'];
+const sponsorLine = p => `<span class="grow"><span class="ttl">${h(p.후원처)}</span> <span class="tag ${p.상태 === '입금 완료' ? 'ok' : p.상태 === '거절' ? 'bad' : ''}">${h(p.상태)}</span><span class="sub" style="display:block">${h([p.사업, p.분류, p.담당자, p.연락처, Number(p.약정액) ? `약정 ${won(p.약정액)}` : '', String(p.메모).split('\n')[0]].filter(Boolean).join(' · '))}</span></span><span class="due ${p.다음연락일 && p.다음연락일 < S.today ? 'late' : ''}">${p.다음연락일 ? `${short(p.다음연락일)}<small>연락 ${left(p.다음연락일)}</small>` : ''}</span><svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg>`;
+function sponsorRows() {
+  const by = { '이름순': (a, b) => a.후원처.localeCompare(b.후원처, 'ko'), '분류순': (a, b) => String(a.분류).localeCompare(b.분류, 'ko') || a.후원처.localeCompare(b.후원처, 'ko'), '약정액순': (a, b) => b.약정액 - a.약정액, '다음 연락일순': (a, b) => (a.다음연락일 || '9').localeCompare(b.다음연락일 || '9') || a.후원처.localeCompare(b.후원처, 'ko') }[who.순서];
+  const f = (p, k, t) => `<label class="f">${k.replace('연락일', ' 연락일')}<input ${t} data-save="후원|${h(p.ID)}|${k}" value="${h(p[k])}"></label>`, pick = (p, k, l) => `<label class="f">${k}<select data-save="후원|${h(p.ID)}|${k}">${options(l.includes(p[k]) ? l : [p[k], ...l], p[k])}</select></label>`;
+  return S.후원.filter(p => ['사업', '분류', '상태'].every(k => !who[k] || p[k] === who[k])).sort(by).map(p => `<details class="rec"><summary data-live="s${h(p.ID)}">${sponsorLine(p)}</summary><div class="fields">${pick(p, '상태', SPONSOR_STATES)}${pick(p, '사업', S.사업목록)}${f(p, '분류', '')}${f(p, '담당자', '')}${f(p, '연락처', '')}${f(p, '이메일', '')}${f(p, '약정액', 'inputmode="numeric"')}${f(p, '입금액', 'inputmode="numeric"')}${f(p, '다음연락일', 'type="date"')}<label class="f wide">메모<textarea data-save="후원|${h(p.ID)}|메모">${h(p.메모)}</textarea></label><div class="end">${btn('remove', '이 후원처 지우기', false, `data-tab="후원" data-id="${h(p.ID)}"`)}</div></div></details>`).join('') || '<p class="empty">조건에 맞는 후원처가 없습니다.</p>';
+}
+
+// 엑셀(.xlsx)은 XML을 묶은 압축 파일이라 브라우저 기능만으로 읽는다. 파일은 밖으로 나가지 않는다.
+async function readXlsx(buf) {
+  const v = new DataView(buf), dec = new TextDecoder(), files = {};
+  let end = buf.byteLength - 22;
+  while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < 0) throw new Error('엑셀(.xlsx) 파일이 아닙니다. 예전 형식(.xls)이나 암호가 걸린 파일이면 엑셀에서 .xlsx로 다시 저장해 주세요.');
+  for (let i = 0, at = v.getUint32(end + 16, true); i < v.getUint16(end + 10, true); i++) {
+    const n = v.getUint16(at + 28, true);
+    files[dec.decode(new Uint8Array(buf, at + 46, n))] = { how: v.getUint16(at + 10, true), size: v.getUint32(at + 20, true), at: v.getUint32(at + 42, true) };
+    at += 46 + n + v.getUint16(at + 30, true) + v.getUint16(at + 32, true);
+  }
+  const xml = async name => {
+    const f = files[name], from = f.at + 30 + v.getUint16(f.at + 26, true) + v.getUint16(f.at + 28, true), body = new Blob([new Uint8Array(buf, from, f.size)]);
+    return new DOMParser().parseFromString(await (f.how ? new Response(body.stream().pipeThrough(new DecompressionStream('deflate-raw'))) : body).text(), 'text/xml');
+  };
+  const all = (x, n) => [...x.getElementsByTagNameNS('*', n)], words = x => all(x, 't').filter(t => t.parentNode.localName !== 'rPh').map(t => t.textContent).join('');
+  const shared = files['xl/sharedStrings.xml'] ? all(await xml('xl/sharedStrings.xml'), 'si').map(words) : [], sheets = [];
+  for (const name of Object.keys(files).filter(n => /^xl\/worksheets\/[^/]+\.xml$/.test(n)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))) {
+    sheets.push(all(await xml(name), 'row').map(row => {
+      const out = [];
+      all(row, 'c').forEach((c, i) => {
+        const ref = (c.getAttribute('r') || '').replace(/\d/g, ''), col = ref ? [...ref].reduce((n, x) => n * 26 + x.charCodeAt(0) - 64, 0) - 1 : i, type = c.getAttribute('t'), val = all(c, 'v')[0]?.textContent ?? '';
+        out[col] = type === 's' ? shared[val] ?? '' : type === 'inlineStr' ? words(c) : type === 'e' ? '' : val;
+      });
+      return Array.from(out, x => String(x ?? '').trim());
+    }));
+  }
+  return sheets;
+}
+function readCsv(buf) {
+  let text; try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { text = new TextDecoder('euc-kr').decode(buf); }
+  const rows = [[]]; let cell = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) { if (c !== '"') cell += c; else if (text[i + 1] === '"') { cell += c; i++; } else quoted = false; }
+    else if (c === '"') quoted = true;
+    else if (c === ',' || c === '\n') { rows.at(-1).push(cell.trim()); cell = ''; if (c === '\n') rows.push([]); }
+    else cell += c;
+  }
+  rows.at(-1).push(cell.trim());
+  return [rows];
+}
+// 제목 칸의 낱말로 어떤 자료인지 짐작한다. 위에서부터 먼저 맞는 것을 쓰고, 모르는 칸은 메모로 모은다.
+const COLS = [['이메일', /메일|e-?mail/i], ['담당자', /담당|실무자/], ['연락처', /전화|연락처|휴대|핸드폰|tel|phone/i], ['다음연락일', /다음.*연락|연락.*예정/], ['최근연락일', /(최근|마지막).*연락/], ['약정액', /약정/], ['입금액', /입금|납입|수납/], ['상태', /상태|진행/], ['분류', /분류|구분|유형|업종/], ['후원처', /후원(처|사|자|기관|기업|업체|단체)|기부(처|자)|(기관|기업|업체|단체|회사|거래처|법인|상호)명?$|^이름$|^성명$|^명칭$/]];
+const guess = head => { const used = new Set(); return head.map(t => { const c = COLS.find(([k, re]) => !used.has(k) && re.test(t.replace(/\s/g, ''))); if (!c) return t && !/^(연번|순번|번호|no\.?)$/i.test(t.trim()) ? '메모' : ''; used.add(c[0]); return c[0]; }); };
+const day10 = v => { if (/^\d{5}(\.\d+)?$/.test(v)) return new Date(Math.round((v - 25569) * 864e5)).toISOString().slice(0, 10); const m = v.match(/(20\d\d)\D{1,3}(\d{1,2})\D{1,3}(\d{1,2})/); return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : ''; };
+const money = v => { const m = v.replace(/[,\s₩]/g, '').match(/^(\d+(?:\.\d+)?)(억|천만|백만|만|천)?원?$/); return m ? Math.round(m[1] * ({ 억: 1e8, 천만: 1e7, 백만: 1e6, 만: 1e4, 천: 1e3 }[m[2]] || 1)) : null; };
+const phone = v => { let n = v.replace(/[\s.)-]/g, '').replace(/^\(/, ''); if (!/^\d{8,11}$/.test(n)) return v; if (/^(10\d{8}|[2-6]\d{7,9}|70\d{8})$/.test(n)) n = `0${n}`; const m = n.match(/^(02|0\d\d)(\d{3,4})(\d{4})$/); return m ? m.slice(1).join('-') : v; };
+function upRows() {
+  const out = [], odd = []; let skipped = 0;
+  up.sheets.forEach(s => s.rows.forEach(row => {
+    const o = {}, memo = [];
+    s.map.forEach((k, i) => {
+      const v = String(row[i] || '').trim(); if (!v || !k) return;
+      if (k === '메모') { memo.push(/메모|비고|특이|참고/.test(s.head[i]) || !s.head[i] ? v : `${s.head[i]}: ${/일$|일자|날짜/.test(s.head[i]) && day10(v) || v}`); return; }
+      const x = /액$/.test(k) ? money(v) : /연락일$/.test(k) ? day10(v) : k === '연락처' ? phone(v) : v;
+      if (x === null || x === '') { memo.push(`${s.head[i]}: ${v}`); odd.push(`${row[s.map.indexOf('후원처')] || ''} ${s.head[i]} '${v}'`); return; } // 숫자나 날짜로 읽지 못한 값은 버리지 않고 메모에 둔다.
+      if (!o[k]) o[k] = x; else memo.push(`${s.head[i]}: ${v}`);
+    });
+    if (!o.후원처 || /^(합계|총계|소계|계|총합)$/.test(o.후원처.replace(/\s/g, ''))) { if (row.some(Boolean)) skipped++; return; }
+    out.push({ ...o, 메모: memo.join('\n') });
+  }));
+  return { out, odd, skipped };
+}
+function upBox() {
+  if (!up) return '';
+  const { out, odd, skipped } = upRows(), show = ['후원처', '분류', '담당자', '연락처', '이메일', '상태', '약정액', '입금액', '최근연락일', '다음연락일', '메모'].filter(k => out.some(o => o[k]));
+  return `<p style="margin:14px 0 6px"><strong>${h(up.name)}</strong>에서 ${out.length}곳을 읽었습니다.${skipped ? ` 이름이 없거나 합계인 ${skipped}줄은 뺐습니다.` : ''}</p>${odd.length ? `<p class="late">읽지 못한 금액·날짜 ${odd.length}개는 메모에 넣습니다: ${h(odd.slice(0, 3).join(', '))}</p>` : ''}
+    ${up.sheets.map((s, i) => more(`칸 맞추기${up.sheets.length > 1 ? ` (시트 ${i + 1})` : ''}`, `<div class="fields" style="padding:10px 0">${s.head.map((t, j) => t || s.map[j] ? `<label class="f">${h(t || `${j + 1}번째 칸`)}<select data-map="${i}|${j}"><option value="">넣지 않음</option>${options([...COLS.map(c => c[0]), '메모'], s.map[j])}</select></label>` : '').join('')}</div>`, !s.map.includes('후원처'))).join('<br>')}
+    ${out.length ? `<div style="overflow-x:auto;margin:10px 0"><table class="grid"><thead><tr>${show.map(k => `<th>${k}</th>`).join('')}</tr></thead><tbody>${out.slice(0, 5).map(o => `<tr>${show.map(k => `<td>${h(/액$/.test(k) && o[k] ? won(o[k]) : o[k])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${out.length > 5 ? `<p class="sub">앞의 5곳만 보여 줍니다.</p>` : ''}
+    <div class="tools" style="margin-top:12px;align-items:end"><label class="f" style="flex:0 1 220px">어느 사업의 후원처인가요<select id="upfor">${options(S.사업목록, up.project)}</select></label>${btn('upSave', `${out.length}곳 올리기`, true)}${btn('upStop', '취소')}</div>` : '<p class="late">후원처 이름이 든 칸을 찾지 못했습니다. 위에서 이름 칸을 후원처로 골라 주세요.</p>'}`;
+}
+async function openSheet(file) {
+  up = null;
+  try {
+    if (file.size > 2e7) throw new Error('파일이 20MB보다 큽니다. 후원처 목록만 남겨 다시 저장해 주세요.');
+    const buf = await file.arrayBuffer(), sheets = (/\.csv$/i.test(file.name) ? readCsv(buf) : await readXlsx(buf)).map(rows => {
+      const score = r => guess(r).filter(k => k && k !== '메모').length, top = rows.slice(0, 15), best = Math.max(0, ...top.map(score)), at = Math.max(0, top.findIndex(r => score(r) === best));
+      const wide = Math.max(0, ...rows.map(r => r.length)), head = Array.from({ length: wide }, (x, i) => String(rows[at]?.[i] || ''));
+      return { head, rows: rows.slice(at + 1).filter(r => r.some(Boolean)), map: guess(head) };
+    }).filter(s => s.rows.length), named = sheets.filter(s => s.map.includes('후원처'));
+    if (!sheets.length) throw new Error('파일에 자료가 없습니다.');
+    up = { name: file.name, sheets: named.length ? named : sheets.slice(0, 1), project: '051영화제' };
+  } catch (e) { say(e.message, true); }
+  $('#up').innerHTML = upBox();
+}
+
 // ---------- 화면 ----------
 const itemRow = n => `<div class="row"><input type="checkbox" id="n${h(n.ID)}" data-pick="${h(n.ID)}" ${n.선택 ? 'checked' : ''}><div class="grow"><label for="n${h(n.ID)}">${h(n.제목)}</label><div class="sub">${h(n.작성일)}${n.마감일 ? ` · 마감 ${h(n.마감일)}` : ''} · ${out(n.링크, '원문')}</div></div></div>`;
 const writeBox = (id, name, long) => `<label class="f wide">${name}${long ? `<textarea data-save="설정|${id}|값">${h(S.settings[id])}</textarea>` : `<input data-save="설정|${id}|값" value="${h(S.settings[id])}">`}</label>`;
@@ -277,8 +374,9 @@ const finishBox = (act, month) => part('발행 마무리', `<div class="glass pa
 const postRow = t => `<div class="row"><input type="checkbox" aria-label="${h(t.제목)} 담기" data-keep="${h(t.ID)}" ${t.선택 ? 'checked' : ''}><div class="grow"><div class="ttl">${out(t.링크, h(t.제목))}</div><div class="sub">${h(t.출처)} · ${t.작성일 ? h(t.작성일) : `${h(t.확인일)} 확인`}${t.마감일 ? (t.마감일 < S.today ? ' · 접수 마감' : ` · <strong>${short(t.마감일)} 마감</strong>`) : ''}${t.확인일 === S.today ? ' · <strong>새 글</strong>' : ''}</div></div></div>`;
 const newsSources = () => S.트렌드출처.filter(f => f.분류 === '복지 소식');
 const kpi = (to, i, name, text, note, good) => `<a class="kpi glass ${good ? 'go' : ''}" href="#${to}"><i>${icon(i)}</i><div><span>${name}</span><strong>${text}</strong><span>${note}</span></div></a>`;
+const film = () => S.후원.filter(p => p.사업 === '051영화제');
 const kpis = () => {
-  const l = open(), late = l.filter(t => t.마감일 < S.today).length, week = l.filter(t => t.마감일 >= S.today && daysTo(t.마감일) <= 7).length, all = sum(S.예산, '예산액'), used = sum(S.예산, '지출'), short_ = Math.max(0, S.fundGoal - sum(S.후원, '약정액'));
+  const l = open(), late = l.filter(t => t.마감일 < S.today).length, week = l.filter(t => t.마감일 >= S.today && daysTo(t.마감일) <= 7).length, all = sum(S.예산, '예산액'), used = sum(S.예산, '지출'), short_ = Math.max(0, S.fundGoal - sum(film(), '약정액'));
   return kpi('할 일', 'check', '7일 안에 할 일', `${week}건`, late ? `<b class="late">기한 지난 일 ${late}건</b>` : '밀린 일 없음') + kpi('예산과 목표', 'coin', '남은 예산', won(all - used), `${all ? Math.round(used / all * 100) : 0}% 사용`) + kpi('후원', 'heart', '영화제 후원 부족액', won(short_), `목표 ${won(S.fundGoal)}`) + kpi('연차', 'sun', '남은 연차', S.연차 ? `${S.연차.left}개` : '입력 전', S.연차 ? `${S.연차.renew.replace(/-/g, '.')} 갱신` : '갱신일을 넣어 주세요', true);
 };
 
@@ -362,10 +460,12 @@ const VIEWS = {
     return page('051영화제', '출품작 접수부터 심사, 시상까지 봅니다.', `${l.length ? `<div class="chips" style="margin-bottom:22px" data-live="film">${['접수', '서류 확인', '심사 중', '본선', '수상', '제외'].map(v => `<span class="tag">${v} ${count(v)}</span>`).join('')}<span class="tag ok">상금 ${won(sum(l, '상금'))}</span></div>` : ''}${records('영화제', '출품작', '접수한 작품이 없습니다. 공모 접수는 7월에 시작합니다.')}${areaTasks('051영화제')}${refs('051영화제')}${others('051영화제')}`);
   },
   후원() {
-    const head = () => { const p = sum(S.후원, '약정액'), paid = sum(S.후원, '입금액'); return `<div class="glass pad"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;margin-bottom:10px"><strong>약정 ${won(p)} / 목표 ${won(S.fundGoal)}</strong><span class="sub">입금 ${won(paid)} · 부족 ${won(Math.max(0, S.fundGoal - p))}</span></div>${meter('후원 약정', p, S.fundGoal)}</div>`; };
-    const f = (p, k, t) => `<label class="f">${k.replace('연락일', ' 연락일')}<input ${t} data-save="후원|${h(p.ID)}|${k}" value="${h(p[k])}"></label>`;
-    return page('051영화제 후원', '연락일을 넣으면 그날 아침 메일과 캘린더로 알립니다.', `<section data-live="fund">${head()}</section>${part('후원처', `<div class="list glass">${S.후원.map(p => `<details class="rec"><summary><span class="grow"><span class="ttl">${h(p.후원처)}</span> <span class="tag ${p.상태 === '입금 완료' ? 'ok' : p.상태 === '거절' ? 'bad' : ''}" data-live="st${h(p.ID)}">${h(p.상태)}</span><span class="sub" style="display:block">${h(p.메모)}</span></span><span class="due" data-live="due${h(p.ID)}">${p.다음연락일 ? `${short(p.다음연락일)}<small>연락 ${left(p.다음연락일)}</small>` : ''}</span><svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="fields"><label class="f">상태<select data-save="후원|${h(p.ID)}|상태">${options(['연락 전', '연락함', '검토 중', '약정', '입금 완료', '거절'], p.상태)}</select></label>${f(p, '약정액', 'inputmode="numeric"')}${f(p, '입금액', 'inputmode="numeric"')}${f(p, '다음연락일', 'type="date"')}<label class="f wide">메모<input data-save="후원|${h(p.ID)}|메모" value="${h(p.메모)}"></label></div></details>`).join('')}</div>`)}
-      <section class="glass pad">${more('후원처 추가', `<form class="fields" style="padding:12px 0 0" data-form="addSponsor"><label class="f">후원처 이름<input name="a" required></label><div class="end"><button class="btn main">추가</button></div></form>`)}</section>${refs('후원')}${others('후원')}`);
+    const p = sum(film(), '약정액'), all = k => [...new Set(S.후원.map(x => x[k]).filter(Boolean))].sort();
+    const sel = (k, first, l) => `<select data-who="${k}" aria-label="${k}">${first ? `<option value="">${first}</option>` : ''}${options(l, who[k])}</select>`;
+    return page('후원', '연락일을 넣으면 그날 아침 메일과 캘린더로 알립니다.', `<section data-live="fund"><div class="glass pad"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;margin-bottom:10px"><strong>영화제 약정 ${won(p)} / 목표 ${won(S.fundGoal)}</strong><span class="sub">입금 ${won(sum(film(), '입금액'))} · 부족 ${won(Math.max(0, S.fundGoal - p))}</span></div>${meter('영화제 후원 약정', p, S.fundGoal)}</div></section>
+      <section class="glass pad">${more('엑셀로 한꺼번에 올리기', `<p class="sub" style="margin:4px 0 10px">엑셀(.xlsx)이나 CSV 파일을 고르면 칸을 알아서 맞추고, 저장하기 전에 보여 줍니다. 같은 이름은 한 곳으로 합치고 이미 적어 둔 값은 바꾸지 않습니다.</p><input type="file" id="upfile" accept=".xlsx,.csv" aria-label="후원처 엑셀 파일"><div id="up" aria-live="polite">${upBox()}</div>`, Boolean(up))}<br>${more('후원처 하나 추가', `<form class="fields" style="padding:12px 0 0" data-form="addSponsor"><label class="f">후원처 이름<input name="a" required></label><label class="f">사업<select name="b">${options(S.사업목록, '051영화제')}</select></label><div class="end"><button class="btn main">추가</button></div></form>`)}</section>
+      ${part('후원처', `<div class="tools" style="margin-bottom:10px"><input type="search" data-filter="후원" aria-label="후원처 찾기" placeholder="이름, 담당자, 메모">${sel('사업', '모든 사업', all('사업'))}${sel('분류', '모든 분류', all('분류'))}${sel('상태', '모든 상태', SPONSOR_STATES)}${sel('순서', '', ['다음 연락일순', '이름순', '분류순', '약정액순'])}</div><div class="list glass" data-rows="후원">${sponsorRows()}</div>`, `<span class="tag">${S.후원.length}곳</span>`)}
+      ${refs('후원')}${others('후원')}`);
   },
   '예산과 목표'() {
     const l = S.예산, ways = { 사업별: ['사업', ...LEVELS], '관·항·목별': LEVELS, 재원별: ['재원', '사업'] }, total = sum(l, '예산액'), used = sum(l, '지출');
@@ -469,6 +569,8 @@ const ACTS = {
   toDiary: b => call('addRecord', ['일지', [day, '할 일', S.업무.find(t => t.ID === b.dataset.id).업무, '할 일']], update, '일지에 넣었습니다.'),
   link: b => { const f = S.기록.서식.find(x => x.ID === b.dataset.id); f.상태 = f.상태 === '연결' ? '해제' : '연결'; save('서식', f.ID, '상태', f.상태); draw(); },
   fill: b => call('fillTemplate', [b.dataset.id, day], r => { $('#made').innerHTML = `<p class="glass pad" style="margin-top:10px">${out(r.url, '새 문서 열기')}${r.filled ? '' : ' <span class="late">채울 자리({{날짜}} 등)를 찾지 못해 서식만 복사했습니다.</span>'}</p>`; }, '문서를 만들었습니다.'),
+  upStop: () => { up = null; draw(); },
+  upSave: () => call('importSponsors', [upRows().out, $('#upfor').value], r => { up = null; who = { 사업: '', 분류: '', 상태: '', 순서: '분류순' }; update(r.state); say(`새로 ${r.result.added}곳을 넣고, 있던 ${r.result.filled}곳의 빈칸을 채웠습니다.${r.result.merged ? ` 같은 이름 ${r.result.merged}줄은 합쳤습니다.` : ''}`); }),
   signOut, reload: refresh, copyPlan: () => copy(planText(prep)),
   fit: b => { const x = S.예산.find(y => y.ID === b.dataset.id); x.예산액 = calc(x.산출); save('예산', x.ID, '예산액', x.예산액); $(`[data-save="예산|${CSS.escape(x.ID)}|예산액"]`).value = x.예산액; live(); },
   remove: b => confirm('지울까요? 되돌리려면 구글 시트의 버전 기록을 열어야 합니다.') && call('removeRow', [b.dataset.tab, b.dataset.id], update, '지웠습니다.'),
@@ -509,6 +611,10 @@ document.addEventListener('change', e => {
   }
   if (d.did) { const r = S.기록.일지.find(x => x.ID === d.did); r.상태 = on ? '완료' : '할 일'; save('일지', r.ID, '상태', r.상태); live(); }
   if (d.ready) { const r = S.기록.준비.find(x => x.ID === d.ready); r.상태 = on ? '완료' : '미착수'; save('준비', r.ID, '상태', r.상태); live(); }
+  if (e.target.id === 'upfile' && e.target.files[0]) openSheet(e.target.files[0]);
+  if (e.target.id === 'upfor') up.project = v;
+  if (d.map) { const [i, j] = d.map.split('|'), m = up.sheets[i].map; if (v && v !== '메모' && m.includes(v)) m[m.indexOf(v)] = '메모'; m[j] = v; $('#up').innerHTML = upBox(); }
+  if (d.who) { who[d.who] = v; $('[data-rows="후원"]').innerHTML = sponsorRows(); }
   if ('region' in d) { region = v; $('#caserows').innerHTML = caseRows($('#cases').dataset.names.split('|')); }
   if ('day' in d && v) { day = v; draw(); }
   if (d.pick) { S.뉴스레터.find(n => n.ID === d.pick).선택 = on; stale(); save('뉴스레터', d.pick, '선택', on); live(); }
