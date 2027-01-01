@@ -48,7 +48,7 @@ summary .chev{transition:transform .2s var(--ease)}details[open]>summary .chev{t
 #bar{display:none}
 main{min-width:0;padding-bottom:70px}
 .head{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;justify-content:space-between;padding:8px 4px 18px}.head>div:first-child{max-width:68ch}
-section{margin-bottom:26px;scroll-margin-top:72px}[data-jump]{flex:0 1 170px!important}section>.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:0 4px 10px}section>.top a.more{margin-left:auto;font-size:14px}
+section{margin-bottom:26px;scroll-margin-top:72px}.jump{padding:0 4px 20px}section>.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:0 4px 10px}section>.top a.more{margin-left:auto;font-size:14px}
 .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:28px}
 .kpi{display:flex;gap:12px;align-items:center;padding:16px;color:inherit;text-decoration:none;transition:background .15s}a.kpi:hover{background:#fff}
 .kpi i{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--tint);color:var(--deep);flex:none}.kpi.go i{background:var(--limetint);color:#4e5600}
@@ -163,6 +163,8 @@ function save(tab, id, field, value) {
     if (localStorage.token) try { update(await api('getState')); } catch (x) { /* 위의 안내를 그대로 둔다. */ }
   });
 }
+// 예산액을 고치면 서버가 이력을 적는다. 펼쳐 둔 항목은 그대로 두고 이력과 합계만 다시 받는다.
+function reread() { queue = queue.then(() => api('getState')).then(s => { if (!pending) { keep(s); live(); } }, e => say(e.message, true)); }
 async function refresh() {
   try {
     const s = await api('getState');
@@ -234,16 +236,18 @@ const fit = b => { const n = /÷/.test(b.산출) ? 0 : calc(b.산출); return n 
 // 남은 금액은 쓴 돈(집행)과 쓰기로 한 돈(예정)을 모두 뺀 값이다.
 const used = l => sum(l, '지출') + sum(l, '예정'), rest = l => sum(l, '예산액') - used(l), rate = (n, all) => all ? `${Math.round(n / all * 100)}%` : '-';
 const over = n => n < 0 ? `${won(-n)} 초과` : won(n);
+const changesOf = l => (S.예산변경 || []).filter(c => l.some(b => b.ID === String(c.예산ID))), moved = l => sum(changesOf(l), '후금액') - sum(changesOf(l), '전금액');
+const signed = n => `${n > 0 ? '+' : n < 0 ? '-' : ''}${won(Math.abs(n))}`;
 const roundOf = b => parseInt(b.회차, 10) || 0;
 const itemName = b => `${b.항목}${b.회차 ? ` ${b.회차}` : ''}`;
 function tally() { S.예산.forEach(b => { const l = S.지출.filter(e => String(e.예산ID) === b.ID); b.지출 = sum(l.filter(e => e.상태 !== '예정'), '금액'); b.예정 = sum(l.filter(e => e.상태 === '예정'), '금액'); }); }
 const budgetLine = b => `<span class="grow"><span class="ttl">${h(b.항목)}</span>${b.회차 ? ` <span class="tag">${h(b.회차)}</span>` : ''}<span class="sub" style="display:block">${h([cut === '사업별' ? '' : b.사업, b.세세목 || b.세목, b.산출, b.재원].filter(Boolean).join(' · '))}</span>${meter(b.항목, used([b]), Number(b.예산액), true)}<span class="sub">집행 ${won(b.지출 || 0)}${b.예정 ? ` · 예정 ${won(b.예정)}` : ''}</span></span><span class="due ${rest([b]) < 0 ? 'late' : ''}">${over(rest([b]))}<small>${won(b.예산액)} 중${rest([b]) < 0 ? '' : ' 남음'}</small></span><svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg>`;
-const budgetRow = b => `<details class="rec" data-budget="${h(b.ID)}"><summary data-live="b${h(b.ID)}">${budgetLine(b)}</summary><div class="fields">${S.기록양식.예산.map(c => field(c, `data-save="예산|${h(b.ID)}|${c[0]}"`, b[c[0]])).join('')}<div class="wide" data-live="f${h(b.ID)}">${fit(b)}</div><div class="end">${btn('spendOn', '지출 입력', true, `data-id="${h(b.ID)}"`)}${btn('addRound', '다음 회차 추가', false, `data-ids="${h(b.ID)}"`)}${roundOf(b) ? '' : btn('splitBudget', '회차로 나누기', false, `data-id="${h(b.ID)}"`)}${btn('remove', '이 항목 지우기', false, `data-tab="예산" data-id="${h(b.ID)}"`)}</div></div></details>`;
+const budgetRow = b => `<details class="rec" data-budget="${h(b.ID)}"><summary data-live="b${h(b.ID)}">${budgetLine(b)}</summary><div class="fields">${S.기록양식.예산.map(c => field(c, `data-save="예산|${h(b.ID)}|${c[0]}"`, b[c[0]])).join('')}<div class="wide" data-live="f${h(b.ID)}">${fit(b)}</div><div class="end">${btn('spendOn', '지출 입력', true, `data-id="${h(b.ID)}"`)}${btn('changeOn', '추경·전용', false, `data-id="${h(b.ID)}"`)}${btn('addRound', '다음 회차 추가', false, `data-ids="${h(b.ID)}"`)}${roundOf(b) ? '' : btn('splitBudget', '회차로 나누기', false, `data-id="${h(b.ID)}"`)}${btn('remove', '이 항목 지우기', false, `data-tab="예산" data-id="${h(b.ID)}"`)}</div></div></details>`;
 // 이름이 같은 항목은 모아서 합계를 먼저 보여 준다.
 const budgetRows = l => [...new Set(l.map(b => b.항목))].map(n => { const m = l.filter(b => b.항목 === n).sort((a, b) => roundOf(a) - roundOf(b)); return `${m.length > 1 ? `<div class="same"><span class="grow">${h(n)} ${m.length}건 합계</span><span class="due" data-live="n${h(m.map(b => b.ID).join())}">${over(rest(m))}<small>${won(sum(m, '예산액'))} 중${rest(m) < 0 ? '' : ' 남음'}</small></span></div>` : ''}${m.map(budgetRow).join('')}`; }).join('');
 function moneyTable(l, key) {
-  const names = [...new Set(l.map(b => String(b[key] || '')))].sort((a, b) => key === '회차' ? (parseInt(a) || 0) - (parseInt(b) || 0) : 0), cells = m => `<td>${won(sum(m, '예산액'))}</td><td>${won(sum(m, '지출'))}</td><td>${won(sum(m, '예정'))}</td><td class="${rest(m) < 0 ? 'late' : ''}">${over(rest(m))}</td><td>${rate(sum(m, '지출'), sum(m, '예산액'))}</td>`;
-  return `<div style="overflow-x:auto" tabindex="0" role="region" aria-label="${key}별 예산과 집행" data-live="table${key}"><table class="grid money"><thead><tr><th scope="col">${key}</th><th scope="col">예산</th><th scope="col">집행</th><th scope="col">예정</th><th scope="col">남음</th><th scope="col">집행률</th></tr></thead><tbody>${names.map(n => `<tr><th scope="row">${key === '사업' && n ? `<button type="button" class="plainlink" data-act="project" data-p="${h(n)}">${h(n)}</button>` : h(n || `${key} 없음`)}</th>${cells(l.filter(b => String(b[key] || '') === n))}</tr>`).join('')}</tbody><tfoot><tr><th scope="row">합계</th>${cells(l)}</tr></tfoot></table></div>`;
+  const log = changesOf(l).length, names = [...new Set(l.map(b => String(b[key] || '')))].sort((a, b) => key === '회차' ? (parseInt(a) || 0) - (parseInt(b) || 0) : 0), cells = m => `${log ? `<td>${won(sum(m, '예산액') - moved(m))}</td><td>${moved(m) ? signed(moved(m)) : '-'}</td>` : ''}<td>${won(sum(m, '예산액'))}</td><td>${won(sum(m, '지출'))}</td><td>${won(sum(m, '예정'))}</td><td class="${rest(m) < 0 ? 'late' : ''}">${over(rest(m))}</td><td>${rate(sum(m, '지출'), sum(m, '예산액'))}</td>`;
+  return `<div style="overflow-x:auto" tabindex="0" role="region" aria-label="${key}별 예산과 집행" data-live="table${key}"><table class="grid money"><thead><tr><th scope="col">${key}</th>${log ? '<th scope="col">당초 예산</th><th scope="col">변경</th><th scope="col">지금 예산</th>' : '<th scope="col">예산</th>'}<th scope="col">집행</th><th scope="col">예정</th><th scope="col">남음</th><th scope="col">집행률</th></tr></thead><tbody>${names.map(n => `<tr><th scope="row">${key === '사업' && n ? `<button type="button" class="plainlink" data-act="project" data-p="${h(n)}">${h(n)}</button>` : h(n || `${key} 없음`)}</th>${cells(l.filter(b => String(b[key] || '') === n))}</tr>`).join('')}</tbody><tfoot><tr><th scope="row">합계</th>${cells(l)}</tr></tfoot></table></div>`;
 }
 // 관부터 차례로 묶는다. 비워 둔 단계는 건너뛰고, 갈래가 하나뿐인 단계는 한 줄에 이어 쓴다.
 function budgetTree(l, keys, path = [], deep = 0) {
@@ -269,6 +273,16 @@ function spent(l) {
   }).reverse();
   return rows.length ? `${rows.length > 6 ? finder('지출', '지출', ['집행', '예정']) : ''}<div class="list glass" data-rows="지출">${rows.join('')}</div>` : '<p class="glass empty">입력한 지출이 없습니다.</p>';
 }
+const change = l => more('예산 추경·전용', `<form class="fields" style="padding:12px 0 0" data-form="changeBudget"><label class="f wide">바꿀 예산 항목<select name="a" required><option value=""></option>${pickBudget(l)}</select></label><label class="f">구분<select name="b"><option value="추경 증액">추경 증액(늘리기)</option><option value="추경 감액">추경 감액(줄이기)</option><option value="전용">전용(가져오기)</option></select></label><label class="f">늘리거나 줄일 금액<input name="c" inputmode="numeric" required></label><label class="f wide">사유<input name="d" required></label><label class="f">날짜<input name="e" type="date" value="${S.today}" required></label><label class="f wide" data-from hidden>가져올 항목<select name="f"><option value=""></option>${pickBudget(S.예산)}</select></label><p class="wide sub" data-after role="status"></p><div class="end"><button class="btn main">예산 바꾸기</button></div></form>`);
+function afterChange(f) { // 저장하기 전에 두 항목의 예산이 얼마가 되는지 보여 준다.
+  const e = f.elements, get = x => S.예산.find(b => b.ID === x.value), b = get(e.a), swap = e.b.value === '전용', from = swap && get(e.f), n = Number(e.c.value.replace(/,/g, '')) || 0, el = f.querySelector('[data-after]'), giver = swap ? from : e.b.value === '추경 감액' && b;
+  f.querySelector('[data-from]').hidden = !swap; e.f.required = swap;
+  const short_ = giver && n > rest([giver]), line = (x, d) => `${x.사업} ${itemName(x)} ${won(x.예산액)} → ${won(Number(x.예산액) + d)}`;
+  el.classList.toggle('late', Boolean(short_));
+  el.textContent = !b || !n ? '' : short_ ? `${itemName(giver)}에 남은 예산이 ${over(rest([giver]))}이라 줄일 수 없습니다.` : [line(b, e.b.value === '추경 감액' ? -n : n), from && line(from, -n), from && (from.관 !== b.관 || from.항 !== b.항) ? '관이나 항이 다른 항목끼리의 전용입니다. 이사회 의결이나 보고가 필요한지 확인해 주세요.' : ''].filter(Boolean).join(' · ');
+}
+// 이력은 따로 두어, 예산액을 바로 고쳤을 때 이 자리만 다시 그린다.
+const changes = l => { const c = changesOf(l).reverse().sort((a, b) => a.날짜 < b.날짜 ? 1 : a.날짜 > b.날짜 ? -1 : 0); return part('예산 변경 이력', `<div data-live="changes">${c.length ? `<div class="list glass">${c.map(x => { const b = l.find(y => y.ID === String(x.예산ID)), d = x.후금액 - x.전금액, other = x.묶음 && S.예산변경.find(y => y.묶음 === x.묶음 && y.ID !== x.ID), ob = other && S.예산.find(y => y.ID === String(other.예산ID)); return `<details class="rec"><summary><span class="grow"><span class="ttl">${h(itemName(b))}</span> <span class="tag">${h(x.구분)}</span><span class="sub" style="display:block">${h([x.날짜, b.사업, ob && `${d > 0 ? '가져온 곳' : '보낸 곳'}: ${ob.사업} ${itemName(ob)}`, x.사유].filter(Boolean).join(' · '))}</span></span><span class="due">${signed(d)}<small>${won(x.전금액)} → ${won(x.후금액)}</small></span><svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="fields"><label class="f">날짜<input type="date" required aria-label="날짜" data-save="예산변경|${h(x.ID)}|날짜" value="${h(x.날짜)}"></label><label class="f wide">사유<input aria-label="사유" data-save="예산변경|${h(x.ID)}|사유" value="${h(x.사유)}"></label><div class="end">${btn('dropChange', '이력에서 빼기', false, `data-id="${h(x.ID)}"`)}</div></div></details>`; }).join('')}</div>` : '<p class="glass empty">바뀐 예산이 없습니다. 예산액을 고치면 전 금액이 여기에 남습니다.</p>'}</div>`); };
 const goalRow = g => `<div class="row" style="align-items:center;flex-wrap:wrap"><div class="grow" style="flex-basis:180px"><input class="plain ttl" aria-label="목표 이름" data-save="목표|${h(g.ID)}|목표" value="${h(g.목표)}"><div class="sub" style="padding-left:13px">${h(g.사업)}</div></div>${[['실적', '실적'], ['목표값', '목표']].map(([k, t]) => `<label class="sub">${t} <input inputmode="decimal" style="width:84px" data-save="목표|${h(g.ID)}|${k}" value="${h(g[k])}"></label>`).join('')}<span>${h(g.단위)}</span>${btn('remove', '지우기', false, `data-tab="목표" data-id="${h(g.ID)}"`)}</div>`;
 const addGoal = p => more('목표 추가', `<form class="fields" style="padding:12px 0 0" data-form="addRecord" data-tab="목표">${S.기록양식.목표.map((c, i) => field(c, `name="${i}" ${i < 3 ? 'required' : ''}`, c[0] === '사업' ? p : '')).join('')}<div class="end"><button class="btn main">추가</button></div></form>`);
 // '교육' 목표는 신입과 타직급을 합친 실적이라 두 사업에 함께 보인다.
@@ -628,8 +642,8 @@ const VIEWS = {
     return page(h(prep), '체크하면 완료로 바뀝니다. 줄을 누르면 담당, 마감일, 수량, 상태, 메모를 고칠 수 있습니다.', `${chips}<div class="glass pad" style="margin-bottom:22px" data-live="prep"><div class="row" style="padding:0 0 8px"><strong class="grow">완료 ${n(mine, ready)}/${mine.length}</strong><span>${tags(mine)}</span></div>${meter(prep, n(mine, ready), mine.length)}</div>
       ${levelLists()}${part('사업계획', `<div class="glass pad">${more(plan.목적 || plan.내용 ? '계획 고치기' : '계획 쓰기', `<div class="fields" style="padding:12px 0 0">${S.기록양식.사업계획.slice(1).map(c => field(c, `data-save="사업계획|${h(plan.ID)}|${c[0]}"`, plan[c[0]])).join('')}</div>`)}${plan.목적 ? `<p style="margin-top:6px;white-space:pre-line">${h(plan.목적)}</p>` : ''}</div>`, `<span class="tag">${h(plan.상태)}</span>${btn('copyPlan', '계획서 글 복사')}`)}
       ${part('목표', `${goals.length ? list(goals.map(goalRow), '') : ''}<div class="glass pad" style="margin-top:10px">${addGoal(prep)}</div>`)}
-      ${part('예산', `${money.some(roundOf) ? `<div style="margin-bottom:14px">${moneyTable(money, '회차')}</div>` : ''}${money.length ? budgetTree(money, LEVELS) : '<p class="glass empty">넣은 예산이 없습니다.</p>'}<div class="glass pad" style="margin-top:10px">${addBudget(prep)}${money.length ? `<br>${spend(money)}<div class="tools" style="margin-top:8px">${btn('addRound', `${last + 1}차 예산 만들기`, false, `data-ids="${h(money.filter(b => last === 1 || roundOf(b) === last).map(b => b.ID).join())}"`)}</div>` : ''}</div>${S.지출.some(e => money.some(b => b.ID === String(e.예산ID))) ? `<h3 class="sub" style="margin:18px 4px 6px">지출 내역</h3>${spent(money)}` : ''}`, `<span class="tag" data-live="money">${over(rest(money))}${rest(money) < 0 ? '' : ' 남음'}</span>`)}
-      ${areaTasks(prep)}
+      ${part('예산', `${money.some(roundOf) ? `<div style="margin-bottom:14px">${moneyTable(money, '회차')}</div>` : ''}${money.length ? budgetTree(money, LEVELS) : '<p class="glass empty">넣은 예산이 없습니다.</p>'}<div class="glass pad" style="margin-top:10px">${addBudget(prep)}${money.length ? `<br>${spend(money)}<br>${change(money)}<div class="tools" style="margin-top:8px">${btn('addRound', `${last + 1}차 예산 만들기`, false, `data-ids="${h(money.filter(b => last === 1 || roundOf(b) === last).map(b => b.ID).join())}"`)}</div>` : ''}</div>${S.지출.some(e => money.some(b => b.ID === String(e.예산ID))) ? `<h3 class="sub" style="margin:18px 4px 6px">지출 내역</h3>${spent(money)}` : ''}`, `<span class="tag" data-live="money">${over(rest(money))}${rest(money) < 0 ? '' : ' 남음'}</span>`)}
+      ${changesOf(money).length ? changes(money) : ''}${areaTasks(prep)}
       ${[['체크', '준비할 일'], ['물품', '물품'], ['역할', '역할 나누기'], ['큐시트', '큐시트']].map(([k, title]) => { const l = mine.filter(r => r.구분 === k); return l.length ? part(title, k === '큐시트' ? rows(l) : groups(l).map(g => { const m = l.filter(r => r.분야 === g).sort(due); return more(`<span>${h(g || '기타')}</span> <span class="tag" data-live="${k}${h(g)}">${n(m, ready)}/${m.length}</span>`, rows(m), true); }).join(''), `<span class="tag">${l.length}건</span>`) : ''; }).join('')}
       <section class="glass pad">${more('항목 추가', `<form class="fields" style="padding:12px 0 0" data-form="addRecord" data-tab="준비">${cols.map((c, i) => field(c, `name="${i}" ${i ? '' : 'required'}`, { 사업: prep, 구분: '체크', 상태: '미착수' }[c[0]])).join('')}<div class="end"><button class="btn main">추가</button></div></form>`)}</section>${(REF[prep] || []).map(refs).join('')}${others(prep, ...(prep === '051영화제' ? ['후원'] : []))}${!mine.length && !money.length ? btn('remove', '이 사업 지우기', false, `data-tab="사업계획" data-id="${h(plan.ID)}"`) : ''}`);
   },
@@ -649,9 +663,10 @@ const VIEWS = {
   '예산과 목표'() {
     const l = S.예산, ways = { 사업별: ['사업', ...LEVELS], '관·항·목별': LEVELS, 재원별: ['재원', '사업'], 회차별: ['사업', '회차'] }, total = sum(l, '예산액');
     return page('예산과 목표', '항목을 누르면 금액, 산출 근거, 재원, 관·항·목·세목·세세목을 고칠 수 있습니다. 쓰지 않는 단계는 비워 두세요. 남은 금액은 집행과 예정을 모두 뺀 값입니다. 공식 회계는 기존 시스템을 기준으로 합니다.', `${levelLists()}<div class="glass pad" style="margin-bottom:22px" data-live="total"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;margin-bottom:10px"><strong>남은 예산 ${over(rest(l))}</strong><span class="sub">총 ${won(total)} · 집행 ${won(sum(l, '지출'))}(${rate(sum(l, '지출'), total)}) · 예정 ${won(sum(l, '예정'))}</span></div>${meter('집행과 예정', used(l), total, true)}</div>
-      <section class="glass pad">${spend(l)}<br>${addBudget('')}</section>
+      <section class="glass pad">${spend(l)}<br>${change(l)}<br>${addBudget('')}</section>
       ${part('사업별 예산과 집행', moneyTable(l, '사업'))}
       ${part('지출 내역', spent(l))}
+      ${changes(l)}
       ${part('예산 항목', budgetTree(l, ways[cut]), `<div class="chips">${Object.keys(ways).map(k => `<button type="button" data-cut="${k}" aria-pressed="${k === cut}">${k}</button>`).join('')}</div>`)}
       ${part('올해 목표', `${list(S.목표.map(goalRow), '넣은 목표가 없습니다.')}<div class="glass pad" style="margin-top:10px">${addGoal('')}</div>`)}`);
   },
@@ -732,7 +747,7 @@ function monthText(m) {
   const block = (title, l) => `\n${title}\n${l.map(x => `  - ${x}`).join('\n') || '  - 해당 없음'}\n`, due = (k, done) => S.업무.filter(t => String(t.마감일).startsWith(k) && (done === undefined || (t.상태 === '완료') === done)).sort((a, b) => a.마감일 < b.마감일 ? -1 : 1).map(t => `[${t.사업}] ${t.업무} (${short(t.마감일)})`);
   const done = S.지출.filter(e => e.상태 !== '예정'), spent = done.filter(e => on(e.날짜)), upto = done.filter(e => e.날짜 && e.날짜.slice(0, 4) === String(y) && e.날짜.slice(0, 7) <= m), of = e => S.예산.find(b => b.ID === e.예산ID)?.사업 || '기타', plan = sum(S.예산, '예산액');
   const money = [...new Set(spent.map(of))].map(p => `${p}: ${won(sum(spent.filter(e => of(e) === p), '금액'))}`), diary = G.일지.filter(r => on(r.날짜) && r.내용);
-  return `${y}년 ${n}월 업무 실적 보고\n${block('1. 마친 업무', due(m, true))}${block('2. 마치지 못한 업무', due(m, false))}${block('3. 교육', G.교육.filter(r => on(r.교육일)).map(r => `${r.교육명} (${short(r.교육일)}): 정원 ${r.정원 || 0}명, 신청 ${r.신청 || 0}명, 참석 ${r.참석 || 0}명${r.만족도 ? `, 만족도 ${r.만족도}` : ''}`))}${block('4. 뉴스레터', G.발송성과.filter(r => on(r.발송일)).map(r => `${r.종류} ${r.호} (${short(r.발송일)}): 발송 성공 ${r.발송성공 || 0}명, 오픈율 ${r.오픈율 || 0}%, 클릭률 ${r.클릭률 || 0}%`))}${block('5. 후원', S.후원.filter(p => on(p.최근연락일)).map(p => `${p.후원처}: ${p.상태}, 약정 ${won(p.약정액 || 0)}, 입금 ${won(p.입금액 || 0)}`))}${block('6. 예산 집행', [...money, `이달 합계 ${won(sum(spent, '금액'))}, 올해 누계 ${won(sum(upto, '금액'))} / 예산 ${won(plan)} (${plan ? Math.round(sum(upto, '금액') / plan * 100) : 0}%)`])}${block('7. 올해 목표(지금 기준)', S.목표.map(g => `${g.목표}: ${g.실적}/${g.목표값}${g.단위}`))}${block('8. 업무일지', [...diary.filter(r => r.구분 !== '특이사항' && r.상태 === '완료').map(r => `${r.날짜.slice(5)} ${r.내용}`), ...diary.filter(r => r.구분 === '특이사항').map(r => `${r.날짜.slice(5)} [특이사항] ${r.내용}`)])}${G.영화제.some(r => on(r.접수일)) ? block('9. 영화제 접수', [`${G.영화제.filter(r => on(r.접수일)).length}편`]) : ''}${block('다음 달 예정 업무', due(next))}`;
+  return `${y}년 ${n}월 업무 실적 보고\n${block('1. 마친 업무', due(m, true))}${block('2. 마치지 못한 업무', due(m, false))}${block('3. 교육', G.교육.filter(r => on(r.교육일)).map(r => `${r.교육명} (${short(r.교육일)}): 정원 ${r.정원 || 0}명, 신청 ${r.신청 || 0}명, 참석 ${r.참석 || 0}명${r.만족도 ? `, 만족도 ${r.만족도}` : ''}`))}${block('4. 뉴스레터', G.발송성과.filter(r => on(r.발송일)).map(r => `${r.종류} ${r.호} (${short(r.발송일)}): 발송 성공 ${r.발송성공 || 0}명, 오픈율 ${r.오픈율 || 0}%, 클릭률 ${r.클릭률 || 0}%`))}${block('5. 후원', S.후원.filter(p => on(p.최근연락일)).map(p => `${p.후원처}: ${p.상태}, 약정 ${won(p.약정액 || 0)}, 입금 ${won(p.입금액 || 0)}`))}${block('6. 예산 집행', [...money, `이달 합계 ${won(sum(spent, '금액'))}, 올해 누계 ${won(sum(upto, '금액'))} / 예산 ${won(plan)} (${plan ? Math.round(sum(upto, '금액') / plan * 100) : 0}%)`, ...(S.예산변경 || []).filter(c => on(c.날짜)).map(c => { const b = S.예산.find(x => x.ID === String(c.예산ID)); return b && `예산 변경(${c.구분}) ${b.사업} ${b.항목}: ${won(c.전금액)} → ${won(c.후금액)}${c.사유 ? `, ${c.사유}` : ''}`; }).filter(Boolean)])}${block('7. 올해 목표(지금 기준)', S.목표.map(g => `${g.목표}: ${g.실적}/${g.목표값}${g.단위}`))}${block('8. 업무일지', [...diary.filter(r => r.구분 !== '특이사항' && r.상태 === '완료').map(r => `${r.날짜.slice(5)} ${r.내용}`), ...diary.filter(r => r.구분 === '특이사항').map(r => `${r.날짜.slice(5)} [특이사항] ${r.내용}`)])}${G.영화제.some(r => on(r.접수일)) ? block('9. 영화제 접수', [`${G.영화제.filter(r => on(r.접수일)).length}편`]) : ''}${block('다음 달 예정 업무', due(next))}`;
 }
 // ---------- 월별 실적 끝 ----------
 const fillDoc = () => S.문서양식[docName].replace(/\[\[(.+?)\]\]/g, (m, n) => blanks[n] || `[${n}]`);
@@ -742,11 +757,11 @@ function menu() {
   const late = open().filter(t => t.마감일 < S.today).length, was = [...document.querySelectorAll('#side details')].filter(d => d.open).map(d => d.dataset.g);
   $('#side').innerHTML = `<a class="logo" href="#홈"><img src="logo.png" alt="부산광역시사회복지협의회"><span>업무관리</span></a>${Object.entries(MENU).map(([g, l]) => `<details data-g="${g}" ${was.includes(g) || l.some(x => x[0] === view) || (!was.length && ['오늘', '사업'].includes(g)) ? 'open' : ''}><summary>${g}<svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>${l.map(([k, i]) => `<a class="go" href="#${k}" ${k === view ? 'aria-current="page"' : ''}>${icon(i)}${k}${k === '할 일' && late ? `<b aria-label="기한 지난 일 ${late}건">${late}</b>` : ''}</a>`).join('')}</details>`).join('')}<div class="foot">${asApp() ? '' : '<button data-act="install">앱으로 설치</button>'}${out(S.bookUrl, '업무 시트 열기')}${out(S.requestUrl, '챗GPT 작업요청 시트')}<button data-act="signOut">로그아웃</button></div>`;
 }
-// 긴 화면은 제목 줄에 바로 가기를 붙인다.
+// 긴 화면은 제목 아래에 바로 가기 버튼을 붙인다.
 const jumps = () => [...$('#main').querySelectorAll('section>.top>h2')];
 function draw() {
   menu(); $('#main').innerHTML = VIEWS[view]();
-  const l = jumps(); if (view !== '홈' && l.length > 2) $('#main .head .tools').insertAdjacentHTML('beforeend', `<select data-jump aria-label="이 화면에서 바로 가기"><option value="">바로 가기</option>${l.map((x, i) => `<option value="${i}">${h(x.textContent)}</option>`).join('')}</select>`);
+  const l = jumps(); if (view !== '홈' && l.length > 2) $('#main .head').insertAdjacentHTML('afterend', `<nav class="chips jump" aria-label="이 화면에서 바로 가기">${l.map((x, i) => `<button type="button" data-jump="${i}">${h(x.textContent)}</button>`).join('')}</nav>`);
 }
 // 입력하던 자리를 지키려고 합계처럼 바뀐 곳만 새로 그린다.
 function live() {
@@ -795,7 +810,7 @@ const ACTS = {
   upStop: () => { up = null; draw(); },
   upSave: () => call('importSponsors', [upRows().out, $('#upfor').value], r => { up = null; who = { 사업: '', 분류: '', 상태: '', 순서: '분류순' }; update(r.state); say(`새로 ${r.result.added}곳을 넣고, 있던 ${r.result.filled}곳의 빈칸을 채웠습니다.${r.result.merged ? ` 같은 이름 ${r.result.merged}줄은 합쳤습니다.` : ''}`); }),
   signOut, reload: refresh, copyPlan: () => copy(planText(prep)),
-  fit: b => { const x = S.예산.find(y => y.ID === b.dataset.id); x.예산액 = calc(x.산출); save('예산', x.ID, '예산액', x.예산액); $(`[data-save="예산|${CSS.escape(x.ID)}|예산액"]`).value = x.예산액; live(); },
+  fit: b => { const x = S.예산.find(y => y.ID === b.dataset.id); x.예산액 = calc(x.산출); save('예산', x.ID, '예산액', x.예산액); reread(); $(`[data-save="예산|${CSS.escape(x.ID)}|예산액"]`).value = x.예산액; live(); },
   remove: b => confirm('지울까요? 되돌리려면 구글 시트의 버전 기록을 열어야 합니다.') && call('removeRow', [b.dataset.tab, b.dataset.id], update, '지웠습니다.'),
   project: b => { prep = b.dataset.p; location.hash = '사업 계획'; },
   regroup: b => { const { k, ids } = b.dataset, l = S.예산.filter(x => ids.split(',').includes(x.ID)), v = prompt(`이 묶음 ${l.length}개 항목의 ${k} 이름`, l[0][k]); if (v === null || v.trim() === l[0][k]) return; l.forEach(x => { x[k] = v.trim(); save('예산', x.ID, k, x[k]); }); draw(); },
@@ -817,6 +832,8 @@ const ACTS = {
   copyReportPrompt: () => copy(`아래 월별 업무 실적 자료를 상급자에게 낼 보고서 문체로 다듬어 주세요.\n- 없는 사실, 숫자, 성과는 넣지 마세요.\n- 항목 번호와 순서는 그대로 두세요.\n- '해당 없음'인 항목은 그대로 두세요.\n\n${$('#report').value}`),
   clearDoc: () => { if (!confirm('모든 양식에 적은 빈칸을 비울까요?')) return; blanks = {}; localStorage.removeItem('blanks'); draw(); },
   spendOn: b => { const f = $('[data-form="addExpense"]'); f.closest('details').open = true; f.elements.a.value = b.dataset.id; afterSpend(f); f.scrollIntoView({ block: 'center' }); f.elements.d.focus({ preventScroll: true }); },
+  changeOn: b => { const f = $('[data-form="changeBudget"]'); f.closest('details').open = true; f.elements.a.value = b.dataset.id; afterChange(f); f.scrollIntoView({ block: 'center' }); f.elements.c.focus({ preventScroll: true }); },
+  dropChange: b => confirm(`이력에서만 빠지고 지금 예산액은 그대로입니다.${S.예산변경.find(c => c.ID === b.dataset.id).묶음 ? ' 전용은 준 항목과 받은 항목의 이력이 함께 빠집니다.' : ''}\n\n당초 예산을 잘못 적어 바로잡은 경우에 쓰세요. 뺄까요?`) && call('removeRow', ['예산변경', b.dataset.id], update, '이력에서 뺐습니다.'),
   addRound: b => { const ids = b.dataset.ids.split(','), l = S.예산.filter(x => ids.includes(x.ID)); if (confirm(`${l.length > 1 ? `항목 ${l.length}개` : `'${itemName(l[0])}'`}를 같은 금액으로 다음 회차에 만듭니다. 예산 총액이 ${won(sum(l, '예산액'))} 늘어납니다.\n\n정해진 예산을 회차로 쪼개려면 취소하고, 항목을 펼쳐 '회차로 나누기'를 눌러 주세요.`)) call('addRound', [ids], update, '다음 회차를 만들었습니다. 금액을 확인해 주세요.'); },
   splitBudget: b => { const x = S.예산.find(y => y.ID === b.dataset.id), n = prompt(`'${x.항목}' ${won(x.예산액)}을 몇 회차로 나눌까요? 총액은 그대로입니다.${x.지출 || x.예정 ? ' 이미 넣은 지출은 1차에 남습니다.' : ''}`, '4'); if (n !== null) call('splitBudget', [x.ID, n.replace(/\D/g, '')], update, '회차로 나눴습니다. 회차마다 금액을 고칠 수 있습니다.'); },
   copyEdu: b => { const r = S.기록.교육.find(x => x.ID === b.dataset.id), clear = { 교육일: '', 상태: '준비', 신청: '', 입금: '', 참석: '', 만족도: '', 수료증: '발급 전' }; call('addRecord', ['교육', S.기록양식.교육.map(([k]) => k === '교육명' ? `${r[k]} (복사)` : clear[k] ?? r[k])], update, '복사했습니다. 맨 위에서 이름과 교육일을 고쳐 주세요.'); },
@@ -830,6 +847,7 @@ document.addEventListener('click', e => {
   if (b.dataset.act) ACTS[b.dataset.act](b);
   if ('prep' in b.dataset) { prep = b.dataset.prep; draw(); scrollTo(0, 0); }
   if (b.dataset.cut) { cut = b.dataset.cut; draw(); }
+  if (b.dataset.jump) jumps()[b.dataset.jump].closest('section').scrollIntoView();
   if (b.dataset.news) { news = b.dataset.news; draw(); }
   if (b.dataset.doc) { docName = b.dataset.doc; draw(); }
 });
@@ -841,6 +859,7 @@ document.addEventListener('input', e => {
   if (d.blank) { blanks[d.blank] = e.target.value; localStorage.blanks = JSON.stringify(blanks); $('#doc').value = fillDoc(); }
   if (d.filter) sift(d.filter);
   if (e.target.form?.dataset.form === 'addExpense') afterSpend(e.target.form);
+  if (e.target.form?.dataset.form === 'changeBudget') afterChange(e.target.form);
 });
 document.addEventListener('change', e => {
   const d = e.target.dataset, on = e.target.checked, v = e.target.value;
@@ -856,7 +875,6 @@ document.addEventListener('change', e => {
   if (e.target.id === 'upfor') up.project = v;
   if (d.only) sift(d.only);
   if ('tasks' in d) { taskOf = v; draw(); }
-  if ('jump' in d && v) { const s = jumps()[v].closest('section'); s.scrollIntoView(); e.target.value = ''; }
   if (d.map) { const [i, j] = d.map.split('|'), m = up.sheets[i].map; if (v && v !== '메모' && m.includes(v)) m[m.indexOf(v)] = '메모'; m[j] = v; $('#up').innerHTML = upBox(); }
   if (d.who) { who[d.who] = v; $('[data-rows="후원"]').innerHTML = sponsorRows(); sift('후원'); }
   if ('region' in d) { region = v; $('#caserows').innerHTML = caseRows($('#cases').dataset.names.split('|')); }
@@ -869,7 +887,7 @@ document.addEventListener('change', e => {
     const [tab, id, k] = d.save.split('|');
     if (tab === '설정') { S.settings[id] = v; stale(); }
     else (S[tab] || S.기록[tab]).find(x => x.ID === id)[k] = /^[\d,.]+$/.test(v) && e.target.inputMode ? Number(v.replace(/,/g, '')) : v;
-    if (tab === '지출' || tab === '예산') tally(); save(tab, id, k, v); if (tab === '예산' && ['사업', '항목', '재원', '회차', ...LEVELS].includes(k)) setTimeout(() => regroup(id)); else if (tab !== '설정') live();
+    if (tab === '지출' || tab === '예산') tally(); save(tab, id, k, v); if (tab === '예산' && k === '예산액') reread(); if (tab === '예산' && ['사업', '항목', '재원', '회차', ...LEVELS].includes(k)) setTimeout(() => regroup(id)); else if (tab !== '설정') live();
   }
 });
 // 묶는 이름을 고치면 목록을 다시 묶고, 고치던 항목과 자리를 그대로 연다.
@@ -887,7 +905,7 @@ document.addEventListener('submit', e => {
     if (c.직접) return direct(() => gcal(c.ID, q.get('id') && `/${encodeURIComponent(q.get('id'))}`, {}, q.get('id') ? 'PATCH' : 'POST', googleBody(q)).then(() => { calDay = day; calMonth = day.slice(0, 7); }), '일정을 저장했습니다.');
     return call(fn, v, () => { plans = {}; calDay = day; calMonth = day.slice(0, 7); draw(); }, '일정을 저장했습니다.');
   }
-  call(fn, fn === 'addRecord' ? [f.dataset.tab, v] : fn === 'saveLeave' ? ['a', 'b', 'c', 'd', 'e'].map(k => q.get(k)) : v, s => { update(s); const again = f.closest('details') && $(`[data-form="${fn}"]${f.dataset.tab ? `[data-tab="${f.dataset.tab}"]` : ''}`); if (again?.closest('details')) { again.closest('details').open = true; if (fn === 'addExpense') { again.elements.a.value = v[0]; afterSpend(again); } } if (f.dataset.tab === '일지') document.querySelector(`[data-tab="일지"] [name="1"][value="${v[1]}"]`).form.elements[2].focus(); }, fn === 'saveLeave' ? '저장했습니다.' : '추가했습니다.');
+  call(fn, fn === 'addRecord' ? [f.dataset.tab, v] : fn === 'saveLeave' ? ['a', 'b', 'c', 'd', 'e'].map(k => q.get(k)) : v, s => { update(s); const again = f.closest('details') && $(`[data-form="${fn}"]${f.dataset.tab ? `[data-tab="${f.dataset.tab}"]` : ''}`); if (again?.closest('details')) { again.closest('details').open = true; if (fn === 'addExpense') { again.elements.a.value = v[0]; afterSpend(again); } } if (f.dataset.tab === '일지') document.querySelector(`[data-tab="일지"] [name="1"][value="${v[1]}"]`).form.elements[2].focus(); }, fn === 'saveLeave' ? '저장했습니다.' : fn === 'changeBudget' ? '예산을 바꾸고 이력에 남겼습니다.' : '추가했습니다.');
 });
 addEventListener('hashchange', go);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S && localStorage.token) refresh(); });
