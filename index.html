@@ -8,6 +8,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://www.googleapis.com/calendar/ https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src 'self' https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'">
 <title>협의회 업무관리</title>
 <link rel="icon" href="icon.png">
+<link rel="manifest" href="app.webmanifest">
+<link rel="apple-touch-icon" href="icon-512.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
 <style>
@@ -401,7 +403,7 @@ const kpi = (to, i, name, text, note, good) => `<a class="kpi glass ${good ? 'go
 const film = () => S.후원.filter(p => p.사업 === '051영화제');
 const kpis = () => {
   const l = open(), late = l.filter(t => t.마감일 < S.today).length, week = l.filter(t => t.마감일 >= S.today && daysTo(t.마감일) <= 7).length, all = sum(S.예산, '예산액'), used = sum(S.예산, '지출'), short_ = Math.max(0, S.fundGoal - sum(film(), '약정액'));
-  return kpi('할 일', 'check', '7일 안에 할 일', `${week}건`, late ? `<b class="late">기한 지난 일 ${late}건</b>` : '밀린 일 없음') + kpi('예산과 목표', 'coin', '남은 예산', won(all - used), `${all ? Math.round(used / all * 100) : 0}% 사용`) + kpi('후원', 'heart', '영화제 후원 부족액', won(short_), `목표 ${won(S.fundGoal)}`) + kpi('연차', 'sun', '남은 연차', S.연차 ? `${S.연차.left}개` : '입력 전', S.연차 ? `${S.연차.renew.replace(/-/g, '.')} 갱신` : '갱신일을 넣어 주세요', true);
+  return kpi('할 일', 'check', '7일 안에 할 일', `${week}건`, late ? `<b class="late">기한 지난 일 ${late}건</b>` : '밀린 일 없음') + kpi('예산과 목표', 'coin', '남은 예산', won(all - used), `${all ? Math.round(used / all * 100) : 0}% 사용`) + kpi('후원', 'heart', '영화제 후원 부족액', won(short_), `목표 ${won(S.fundGoal)}`) + kpi('연차', 'sun', '남은 연차', S.연차 ? `${S.연차.left}개` : '입력 전', S.연차 ? S.연차.ask?.length ? `<b class="late">확인할 일정 ${S.연차.ask.length}건</b>` : `${S.연차.renew.replace(/-/g, '.')} 갱신` : '갱신일을 넣어 주세요', true);
 };
 
 let day = '';
@@ -425,6 +427,17 @@ function planned(kind) {
     api('getSchedule', start, end).then(r => teamCalendars(r, start, end)).then(r => { plans[key] = r; }, e => { plans[key] = { error: e.message }; }).then(() => { const el = $('#plan'); if (el) el.outerHTML = planned(el.dataset.kind); });
   }
   return `<div id="plan" data-kind="${kind}">${!p || p.wait ? '<div class="glass skel"></div>'.repeat(2) : p.error ? `<p class="glass empty">일정을 불러오지 못했습니다. ${h(p.error)} ${btn('planAgain', '다시 읽기')}</p>` : kind === 'month' ? shared(p) + monthPlan(p, start) : weekPlan(p, start)}</div>`;
+}
+// 연차: 복지사업팀 캘린더에서 이 사람의 휴가 일정만 골라 서버에 보낸다. 서버가 저장해 두어 연결이 끊겨도 계산은 남는다.
+let leaveAt = 0, leaveError = '';
+function syncLeave() {
+  const c = S.연차설정, L = S.연차;
+  if (!L || !c.팀 || !gToken() || Date.now() - leaveAt < 6e5) return;
+  leaveAt = Date.now();
+  googleEvents({ ID: c.팀 }, L.start, L.end)
+    .then(l => api('syncLeave', l.filter(e => e.제목.includes(c.이름) && /연차|반차|시간차|휴가|휴무|공가|병가|조퇴/.test(e.제목)).map(e => ({ title: e.제목, start: e.날짜, end: lastOf(e) }))))
+    .then(r => { leaveError = ''; S.연차 = r; keep(S); }, e => { leaveError = e.message; })
+    .then(() => { if (!S) return; if (view === '연차' && !$('#main').contains(document.activeElement?.closest('form'))) draw(); else live(); });
 }
 const googleCal = l => `https://calendar.google.com/calendar/embed?ctz=Asia%2FSeoul&hl=ko&wkst=1${l.map(id => `&src=${encodeURIComponent(id)}`).join('')}`;
 // 연결은 한 시간 동안 유지된다. 끊긴 뒤에는 마지막으로 읽은 일정을 보여 준다.
@@ -463,7 +476,7 @@ async function connect(other) {
   tokens().requestAccessToken(other ? { prompt: 'select_account' } : { prompt: '', login_hint: localStorage.token.split('|')[1] });
 }
 const tokens = () => window.google.accounts.oauth2.initTokenClient({ client_id: CLIENT_ID, scope: 'https://www.googleapis.com/auth/calendar.events',
-  callback: r => { if (r.error || !window.google.accounts.oauth2.hasGrantedAllScopes(r, 'https://www.googleapis.com/auth/calendar.events')) return say('캘린더 권한을 허용하지 않아 연결하지 못했습니다.', true); localStorage.gtoken = `${r.access_token}|${Date.now() + (r.expires_in - 60) * 1000}`; plans = {}; draw(); say('구글 캘린더를 연결했습니다.'); },
+  callback: r => { if (r.error || !window.google.accounts.oauth2.hasGrantedAllScopes(r, 'https://www.googleapis.com/auth/calendar.events')) return say('캘린더 권한을 허용하지 않아 연결하지 못했습니다.', true); localStorage.gtoken = `${r.access_token}|${Date.now() + (r.expires_in - 60) * 1000}`; plans = {}; leaveAt = 0; draw(); say('구글 캘린더를 연결했습니다.'); },
   error_callback: e => say(e.type === 'popup_failed_to_open' ? '연결 창이 막혔습니다. 브라우저에서 이 사이트의 팝업을 허용해 주세요.' : '구글 캘린더 연결을 마치지 못했습니다.', true) });
 function shared(p) {
   const wait = p.calendars.filter(c => !c.연결 && !c.오류), team = p.calendars.filter(c => c.ID).map(c => c.ID), open = out(googleCal(team), '구글 화면으로 열기');
@@ -483,7 +496,7 @@ function googleBody(q) {
 // 팀 캘린더는 이 브라우저에서 구글에 바로 저장한다.
 async function direct(work, text) {
   if (busy) return; busy = true; say('처리하는 중입니다.');
-  try { await work(); plans = {}; draw(); say(text); } catch (e) { say(e.status === 403 ? '이 계정에는 복지사업팀 일정을 고칠 권한이 없습니다.' : e.message, true); if (e.status === 401) { plans = {}; draw(); } }
+  try { await work(); plans = {}; leaveAt = 0; draw(); say(text); } catch (e) { say(e.status === 403 ? '이 계정에는 복지사업팀 일정을 고칠 권한이 없습니다.' : e.message, true); if (e.status === 401) { plans = {}; draw(); } }
   busy = false;
 }
 function eventForm(p, e, d) {
@@ -514,6 +527,7 @@ const VIEWS = {
     return page('일정', '협의회 캘린더와 내 일정을 함께 봅니다.', planned('month'), `${btn('calBack', '이전 달')}<strong style="align-self:center">${Number(calMonth.slice(0, 4))}년 ${Number(calMonth.slice(5))}월</strong>${btn('calNext', '다음 달')}${btn('planAgain', '다시 읽기')}`);
   },
   홈() {
+    syncLeave();
     const soon = open().filter(t => daysTo(t.마감일) <= 14), from = newsSources().map(f => f.이름), latest = from.map(n => S.트렌드.find(t => t.출처 === n)).filter(Boolean), edu = S.기록.교육.filter(r => !['종료', '취소'].includes(r.상태) && r.정원);
     const did = diary(S.today).filter(r => r.구분 !== '특이사항');
     return page(`${Number(S.today.slice(5, 7))}월 ${Number(S.today.slice(8))}일 ${'일월화수목금토'[new Date(`${S.today}T00:00:00Z`).getUTCDay()]}요일`, '', `<div class="kpis" data-live="kpis">${kpis()}</div>
@@ -642,9 +656,12 @@ const VIEWS = {
       <section class="glass pad">${more('구독 추가', `<form class="fields" style="padding:12px 0 0" data-form="addSource"><label class="f">사이트 이름<input name="a" required></label><label class="f">RSS 주소<input name="b" type="url" placeholder="https://" required></label><div class="end"><button class="btn main">추가</button></div></form>`)}</section>`, btn('trends', '지금 업데이트', true));
   },
   연차() {
-    const L = S.연차, s = S.settings;
-    return page('연차', L ? `${h(L.start)}부터 ${h(L.end)}까지의 연차입니다.` : '갱신일과 총 연차를 넣으면 남은 개수를 계산합니다.', `${L ? `<section class="glass pad"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;margin-bottom:10px"><strong style="font-size:20px">남은 연차 ${L.left}개</strong><span class="sub">총 ${L.total}개 · 사용 ${L.used}개 · 예정 ${L.planned}개 · ${h(L.renew)} 갱신(${left(L.renew)})</span></div>${meter('사용하거나 예정한 연차', L.used + L.planned, L.total, true)}${L.error ? `<p class="late" style="margin-top:10px">${h(L.error)}</p>` : ''}</section>${part('캘린더에서 찾은 연차', list(L.events.map(e => `<div class="row"><div class="grow"><div class="ttl">${h(e.title)}</div></div><span class="due">${short(e.date)}<small>${e.days}개</small></span></div>`), S.연차설정.캘린더 ? '일정 이름에 연차, 반차, 반반차, 휴가가 들어간 날을 찾습니다. 아직 없습니다.' : '구독 캘린더 주소를 넣으면 연차 일정을 찾아 자동으로 셉니다.'), S.연차설정.캘린더 ? btn('leave', '캘린더 다시 읽기') : '')}` : ''}
-      ${part('연차 설정', `<form class="glass fields" data-form="saveLeave"><label class="f">연차 갱신일<input name="a" type="date" value="${h(String(s.연차기준일 || '').slice(0, 10))}" required></label><label class="f">총 연차 개수<input name="b" inputmode="decimal" value="${h(s.연차총개수)}" required></label><label class="f">오늘까지 사용한 개수<input name="c" inputmode="decimal" value="${h(L ? L.typed : '')}" placeholder="비우면 캘린더로만 계산"></label><label class="f">캘린더에 적힌 이름<input name="e" value="${h(S.연차설정.이름)}" placeholder="여러 명이 함께 쓸 때"></label><label class="f wide">구독 캘린더 주소(iCal)<input name="d" placeholder="${S.연차설정.캘린더 ? '연결됨. 바꿀 때만 새 주소를 넣으세요' : 'https:// 또는 webcal://'}" autocomplete="off"></label><div class="end"><button class="btn main">저장</button></div><p class="sub wide">구글 캘린더에서는 설정의 '캘린더 통합'에 있는 'iCal 형식의 비공개 주소'를 넣습니다. 이 주소는 저장한 뒤 화면에 다시 보이지 않습니다.</p></form>`)}`);
+    syncLeave();
+    const L = S.연차, s = S.settings, who = h(S.연차설정.이름), span = e => e.start === e.end ? short(e.start) : `${short(e.start)}~${short(e.end)}`;
+    if (!gToken()) gis().catch(() => {});
+    const link = `<section class="glass pad"><strong>복지사업팀 캘린더 연동</strong><p class="sub" style="margin:4px 0 12px">${leaveError ? `<span class="late">읽지 못했습니다. ${h(leaveError)}</span>` : !L ? `아래에 갱신일과 총 연차를 저장하면 '${who}' 연차를 찾아 계산합니다.` : gToken() ? L.at ? `'${who}' 일정으로 계산했습니다. ${h(L.at.slice(5))} 확인` : `'${who}' 일정을 읽는 중입니다.` : L.at ? `${h(L.at.slice(5))}에 확인한 일정으로 계산했습니다. 다시 연결하면 새로 읽습니다.` : `연결하면 '${who}' 연차를 찾아 계산합니다.`}</p><div class="tools">${gToken() ? btn('leave', '다시 읽기') : btn('connect', '구글 캘린더 연결', true)}${!gToken() || leaveError ? btn('connectOther', '다른 계정으로 연결') : ''}</div></section>`;
+    return page('연차', L ? `${h(L.start)}부터 ${h(L.end)}까지의 연차입니다.` : '갱신일과 총 연차를 넣으면 남은 개수를 계산합니다.', `${L ? `<section class="glass pad"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;margin-bottom:10px"><strong style="font-size:20px">남은 연차 ${L.left}개</strong><span class="sub">총 ${L.total}개 · 사용 ${L.used}개 · 예정 ${L.planned}개 · ${h(L.renew)} 갱신(${left(L.renew)})</span></div>${meter('사용하거나 예정한 연차', L.used + L.planned, L.total, true)}${L.error ? `<p class="late" style="margin-top:10px">${h(L.error)}</p>` : ''}</section>${link}${L.ask?.length ? part('확인이 필요한 일정', list(L.ask.map(e => `<div class="row" style="flex-wrap:wrap"><div class="grow" style="min-width:200px"><div class="ttl">${h(e.title)}</div><div class="sub">${span(e)}</div></div><div class="tools">${[[1, '연차 1개'], [0.5, '반차 0.5개'], [0.25, '반반차 0.25개'], [0, '내 연차 아님']].map(([v, t]) => btn('pickLeave', t, v && v === e.guess, `data-key="${h(e.key)}" data-v="${v}"`)).join('')}</div></div>`), '') + `<p class="sub" style="padding:8px 4px">여러 사람이 적혀 있거나 연차인지 알 수 없는 일정입니다. 고르기 전에는 계산에 넣지 않습니다. 여러 날 일정은 하루마다 고른 개수로 셉니다.</p>`, `<span class="tag">${L.ask.length}건</span>`) : ''}${part('계산에 넣은 일정', list(L.events.map(e => `<div class="row"><div class="grow"><div class="ttl">${h(e.title)}</div></div><span class="due">${short(e.date)}<small>${e.days}개</small></span></div>`), `일정 이름에 '${who}'와 연차, 반차, 반반차, 시간차가 함께 적힌 날을 셉니다. 아직 없습니다.`))}${L.picked?.length ? more(`직접 확인한 일정 ${L.picked.length}건`, list(L.picked.map(e => `<div class="row"><div class="grow"><div class="ttl">${h(e.title)}</div><div class="sub">${span(e)} · ${e.pick ? `하루 ${e.pick}개로 셈` : '내 연차 아님'}</div></div>${btn('pickLeave', '되돌리기', false, `data-key="${h(e.key)}" data-v=""`)}</div>`), '')) : ''}` : link}
+      ${part('연차 설정', `<form class="glass fields" data-form="saveLeave"><label class="f">연차 갱신일<input name="a" type="date" value="${h(String(s.연차기준일 || '').slice(0, 10))}" required></label><label class="f">총 연차 개수<input name="b" inputmode="decimal" value="${h(s.연차총개수)}" required></label><label class="f">오늘까지 사용한 개수<input name="c" inputmode="decimal" value="${h(L ? L.typed : '')}" placeholder="비우면 캘린더로만 계산"></label><label class="f">캘린더에 적힌 이름<input name="e" value="${h(S.연차설정.이름)}" ></label><label class="f wide">구독 캘린더 주소(iCal)<input name="d" placeholder="${S.연차설정.캘린더 ? '연결됨. 바꿀 때만 새 주소를 넣으세요' : 'https:// 또는 webcal://'}" autocomplete="off"></label><div class="end"><button class="btn main">저장</button></div><p class="sub wide">복지사업팀 캘린더를 연결하면 iCal 주소는 비워 둡니다. 다른 캘린더를 쓸 때만 구글 캘린더 설정의 '캘린더 통합'에 있는 'iCal 형식의 비공개 주소'를 넣습니다. 이 주소는 저장한 뒤 화면에 다시 보이지 않습니다.</p></form>`)}`);
   },
 };
 function found() {
@@ -681,7 +698,7 @@ const fillDoc = () => S.문서양식[docName].replace(/\[\[(.+?)\]\]/g, (m, n) =
 const MENU = { 오늘: [['홈', 'home'], ['업무일지', 'pen'], ['할 일', 'check'], ['일정', 'cal']], 사업: [['사업 계획', 'check'], ['사-적인 뉴스', 'mail'], ['협의회 이야기', 'talk'], ['교육', 'book'], ['영화제', 'film'], ['후원', 'heart'], ['예산과 목표', 'coin']], 자료: [['기관 주소록', 'place'], ['연락처', 'user'], ['문서 초안', 'doc'], ['월별 실적', 'chart'], ['참고 자료', 'link'], ['아카이브', 'box'], ['홍보물', 'pin'], ['결과 메모', 'talk'], ['뉴스레터 성과', 'chart']], 정보: [['복지 소식', 'news'], ['마케팅 트렌드', 'trend']], 개인: [['연차', 'sun'], ['수정 요청', 'talk']] };
 function menu() {
   const late = open().filter(t => t.마감일 < S.today).length, was = [...document.querySelectorAll('#side details')].filter(d => d.open).map(d => d.dataset.g);
-  $('#side').innerHTML = `<a class="logo" href="#홈"><img src="logo.png" alt="부산광역시사회복지협의회"><span>업무관리</span></a>${Object.entries(MENU).map(([g, l]) => `<details data-g="${g}" ${was.includes(g) || l.some(x => x[0] === view) || (!was.length && ['오늘', '사업'].includes(g)) ? 'open' : ''}><summary>${g}<svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>${l.map(([k, i]) => `<a class="go" href="#${k}" ${k === view ? 'aria-current="page"' : ''}>${icon(i)}${k}${k === '할 일' && late ? `<b aria-label="기한 지난 일 ${late}건">${late}</b>` : ''}</a>`).join('')}</details>`).join('')}<div class="foot">${out(S.bookUrl, '업무 시트 열기')}${out(S.requestUrl, '챗GPT 작업요청 시트')}<button data-act="signOut">로그아웃</button></div>`;
+  $('#side').innerHTML = `<a class="logo" href="#홈"><img src="logo.png" alt="부산광역시사회복지협의회"><span>업무관리</span></a>${Object.entries(MENU).map(([g, l]) => `<details data-g="${g}" ${was.includes(g) || l.some(x => x[0] === view) || (!was.length && ['오늘', '사업'].includes(g)) ? 'open' : ''}><summary>${g}<svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>${l.map(([k, i]) => `<a class="go" href="#${k}" ${k === view ? 'aria-current="page"' : ''}>${icon(i)}${k}${k === '할 일' && late ? `<b aria-label="기한 지난 일 ${late}건">${late}</b>` : ''}</a>`).join('')}</details>`).join('')}<div class="foot">${asApp() ? '' : '<button data-act="install">앱으로 설치</button>'}${out(S.bookUrl, '업무 시트 열기')}${out(S.requestUrl, '챗GPT 작업요청 시트')}<button data-act="signOut">로그아웃</button></div>`;
 }
 function draw() { menu(); $('#main').innerHTML = VIEWS[view](); }
 // 입력하던 자리를 지키려고 합계처럼 바뀐 곳만 새로 그린다.
@@ -715,7 +732,13 @@ async function copy(text, html) {
 const gathered = r => { update(r.state); say(`새 글 ${r.result.added}건을 모았습니다.${(r.result.left || []).length ? ` 남은 ${r.result.left.length}곳은 5분 안에 이어서 모읍니다.` : ''}${r.result.failed.length ? ` 읽지 못한 곳: ${r.result.failed.join(', ')}` : ''}`, r.result.failed.length > 0); };
 const built = r => { issue = r; draw(); $('#result').scrollIntoView(); };
 const finish = (fn, month) => confirm(`${month}월호를 스티비에서 발송하셨나요? 다음 호로 넘어가면 직접 쓴 제목과 인사말이 비워집니다.`) && call(fn, [month], s => { issue = null; update(s); }, '발행 완료로 처리했습니다.');
+// PC와 핸드폰에 앱으로 설치한다. 크롬과 엣지는 설치할 수 있을 때 이 신호를 준다.
+let installer = null;
+const asApp = () => matchMedia('(display-mode: standalone)').matches;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; });
+addEventListener('appinstalled', () => { installer = null; say('설치했습니다. 바탕화면이나 시작 메뉴에서 열 수 있습니다.'); });
 const ACTS = {
+  install: async () => { if (!installer) return say('주소창 오른쪽의 설치 아이콘이나 브라우저 메뉴의 앱 설치를 눌러 주세요. 이미 설치했다면 시작 메뉴에서 열 수 있습니다.'); const e = installer; installer = null; await e.prompt(); },
   menu: b => { b.setAttribute('aria-expanded', String(document.body.classList.toggle('menu'))); if (document.body.classList.contains('menu')) $('#side a').focus(); },
   dayBack: () => { day = move(day, -1); draw(); }, dayNext: () => { day = move(day, 1); draw(); }, dayToday: () => { day = S.today; draw(); }, copyDay: () => copy(diaryText(day)),
   bring: b => { S.기록.일지.find(r => r.ID === b.dataset.id).날짜 = day; save('일지', b.dataset.id, '날짜', day); draw(); },
@@ -739,7 +762,7 @@ const ACTS = {
     if (c.직접) return direct(() => gcal(c.ID, `/${encodeURIComponent(id)}`, {}, 'DELETE'), '지웠습니다.');
     call('removeEvent', [cal, id], () => { plans = {}; draw(); }, '지웠습니다.');
   },
-  monthBack: () => { const [y, m] = month.split('-').map(Number); month = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; draw(); }, monthNext: () => { const [y, m] = month.split('-').map(Number); month = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; draw(); }, leave: () => call('refreshLeave', [], update, '캘린더를 다시 읽었습니다.'),
+  monthBack: () => { const [y, m] = month.split('-').map(Number); month = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; draw(); }, monthNext: () => { const [y, m] = month.split('-').map(Number); month = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; draw(); }, pickLeave: b => call('pickLeave', [b.dataset.key, b.dataset.v === '' ? null : Number(b.dataset.v)], r => { S.연차 = r; keep(S); draw(); }, '반영했습니다.'), leave: () => { leaveAt = 0; if (gToken()) { syncLeave(); say('복지사업팀 캘린더를 다시 읽습니다.'); } else call('refreshLeave', [], update, '다시 계산했습니다.'); },
   build: () => call('buildIssue', [], built, '원고를 만들었습니다.'), buildStory: () => call('buildStory', [], built, '원고를 만들었습니다.'),
   copyRich: () => copy(issue.html.replace(/<[^>]+>/g, ' '), issue.html), copyHtml: () => copy(issue.html), copySubject: () => copy(issue.subject), copyPrompt: () => copy(issue.prompt),
   copyForm: b => copy(S.기획양식[b.dataset.name]), copyDoc: () => copy(fillDoc()),
