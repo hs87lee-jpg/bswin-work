@@ -70,6 +70,7 @@ label.f{display:block;font-size:14px;font-weight:500}label.f>:is(input,select,te
 .tools{display:flex;flex-wrap:wrap;gap:8px}.tools>:is(input,select){flex:1 1 140px;width:auto;min-width:0}.pad{padding:16px}
 .bar{height:8px;border-radius:4px;background:#d5e5f0;overflow:hidden}.bar>i{display:block;height:100%;border-radius:4px;background:var(--blue)}.bar.full>i{background:#a9b900}.bar.over>i{background:var(--bad)}
 .empty{padding:22px 16px;color:var(--sub)}
+.move{display:flex;flex-direction:column;gap:4px}.move .btn{min-height:36px;padding:4px 9px}.move [data-dir=up] .chev{transform:rotate(180deg)}li:only-child .move{display:none}li:first-child [data-dir=up],li:last-child [data-dir=down]{visibility:hidden}
 .chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{min-height:40px;padding:4px 14px;border:1px solid #b5cddd;border-radius:20px;background:#fff;cursor:pointer;font-size:14px}.chips button[aria-pressed=true]{background:var(--deep);border-color:var(--deep);color:#fff}
 .doc{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:20px;align-items:start}.doc textarea.out{min-height:520px;border:0;background:#fff;padding:22px}
 .month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));overflow:hidden}.month>b{padding:8px 4px;text-align:center;font-size:13px;color:var(--sub)}
@@ -118,7 +119,7 @@ iframe.view{width:100%;height:640px;border:1px solid var(--line);border-radius:1
 const API_URL = 'https://script.google.com/macros/s/AKfycbzpf9jmXAabpV4s5AZy59204daTxiIK11G4x3b461Q7wXGXCJAa2W4Mp1OF7amTVL8g/exec';
 const CLIENT_ID = '14763188681-i0g9jtvm22rk9q3975g81l016os5om3l.apps.googleusercontent.com';
 
-let S = null, view = '홈', issue = null, book = null, find = { q: '', gu: '', kind: '', change: '' }, news = '전체', prep = '', cases = null, region = '', cut = '사업별', up = null, who = { 사업: '', 분류: '', 상태: '', 순서: '다음 연락일순' }, feeds = {}, month = '', plans = {}, calMonth = '', calDay = '', docName = '', taskOf = '', blanks = JSON.parse(localStorage.blanks || '{}'), pending = 0;
+let S = null, view = '홈', issue = null, book = null, find = { q: '', gu: '', kind: '', change: '' }, news = '전체', prep = '', cases = null, cut = '사업별', up = null, who = { 사업: '', 분류: '', 상태: '', 순서: '다음 연락일순' }, feeds = {}, month = '', plans = {}, calMonth = '', calDay = '', docName = '', taskOf = '', blanks = JSON.parse(localStorage.blanks || '{}'), pending = 0;
 const $ = q => document.querySelector(q);
 const h = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const link = u => /^https?:\/\//i.test(u) ? h(u) : '';
@@ -156,9 +157,10 @@ const update = s => { keep(s); draw(); };
 
 // 고친 값은 화면에 먼저 보이고 뒤에서 차례로 저장한다.
 let queue = Promise.resolve();
-function save(tab, id, field, value) {
+const save = (...args) => later('saveField', ...args);
+function later(...args) {
   pending++; say('저장하는 중입니다.');
-  queue = queue.then(() => api('saveField', tab, id, field, value)).then(() => { if (!--pending) { say('저장했습니다.'); keep(S); } }, async e => {
+  queue = queue.then(() => api(...args)).then(() => { if (!--pending) { say('저장했습니다.'); keep(S); } }, async e => {
     pending--; say(`저장하지 못했습니다. ${e.message}`, true);
     if (localStorage.token) try { update(await api('getState')); } catch (x) { /* 위의 안내를 그대로 둔다. */ }
   });
@@ -214,18 +216,32 @@ function taskRow(t) {
 const areaTasks = (...names) => { const l = open().filter(t => names.includes(t.사업)); return part('할 일', list(l.slice(0, 4).map(taskRow), '남은 일이 없습니다.'), `<span class="tag">${l.length}건</span><a class="more" href="#할 일">모두 보기</a>`); };
 const refs = area => (S.자료?.[area] || []).length ? part('참고 자료', list(S.자료[area].map(([name, url, memo]) => `<div class="row">${icon('link')}<div class="grow"><div class="ttl">${out(url, h(name))}</div><div class="sub">${h(memo)}</div></div></div>`), ''), `<span class="tag">${S.자료[area].length}건</span>`) : '';
 
-// 다른 시·도 사업은 양이 많아 처음 볼 때 한 번만 따로 받는다.
-function caseRows(names) {
-  const l = cases.filter(c => names.includes(c.사업) && (!region || c.지역 === region)), home = l.filter(c => c.구분 !== '해외'), abroad = l.filter(c => c.구분 === '해외');
-  const rows = m => list(m.map(c => `<div class="row"><div class="grow"><div class="ttl">${out(c.링크, h(c.사업명))} ${c.구분 === '해외' ? `<span class="tag">${h(c.연도)}년</span>` : `<span class="tag ${c.구분 === '동일' ? 'ok' : ''}">${c.구분 === '동일' ? '같은 사업' : '비슷한 사업'}</span>`}</div><div class="sub">${h(c.지역)} · ${h(c.기관)}${names.length > 1 ? ` · ${h(c.사업)}` : ''}</div><div>${h(c.내용)}</div>${c.참고할점 ? `<div class="sub">참고할 점: ${h(c.참고할점)}</div>` : ''}</div></div>`), '');
-  return [...[...new Set(home.map(c => c.연도))].map(y => { const m = home.filter(c => c.연도 === y); return more(`<span>${h(y)}년</span> <span class="tag">${m.length}건</span>`, rows(m)); }),
-    ...(abroad.length ? [more(`<span>해외 사례(한국어로 옮김)</span> <span class="tag">${abroad.length}건</span>`, rows(abroad), !home.length)] : [])].join('<br>') || '<p class="sub">조건에 맞는 자료가 없습니다.</p>';
+// 지난 사업 기록은 양이 많아 처음 볼 때 한 번만 따로 받고, 해마다 펼칠 때 그린다.
+const PAST = { '사-적인 뉴스': ['사-적인 뉴스', '서포터즈·구독자'], '협의회 이야기': ['협의회 이야기', '사-적인 뉴스'], '뉴스레터 성과': ['사-적인 뉴스', '협의회 이야기', '서포터즈·구독자'], 교육: ['신입복지사교육', '타직급교육', '외부협력교육', '실무·디지털 교육'], 영화제: ['051영화제'], 후원: ['후원', '사회공헌정보센터', '푸드뱅크·그냥드림'], 아카이브: ['아카이브'], 홍보물: ['기관홍보'] };
+const KINDS = ['우리 협의회', '다른 시·도', '해외', '체크한 기록'], kindOf = c => c.구분 === '우리' ? KINDS[0] : c.구분 === '해외' ? KINDS[2] : KINDS[1];
+let past = {};
+const pastNames = () => view === '사업 계획' ? prep ? [prep, ...(prep === '051영화제' ? ['후원'] : [])] : [] : PAST[view] || [];
+const pastBox = () => pastNames().length || view === '사업 기록' ? part('지난 사업 기록', '<div class="glass pad" id="cases"></div>') : `<section class="glass pad"><details class="more" data-past><summary>지난 사업 기록 보기<svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg></summary><div id="cases" style="padding-top:12px"></div></details></section>`;
+const pastScope = () => { const names = pastNames(); return cases.filter(c => !names.length || names.includes(c.사업)); };
+const inKind = (c, k) => k === KINDS[3] ? c.선택 : kindOf(c) === k;
+function pastList() {
+  const q = (past.q || '').replace(/\s/g, '').toLowerCase();
+  return pastScope().filter(c => inKind(c, past.kind) && (!past.p || c.사업 === past.p) && (!past.region || c.지역 === past.region) && (!q || `${c.사업명}${c.내용}${c.기관}${c.사업}${c.참고할점}${c.연도}`.replace(/\s/g, '').toLowerCase().includes(q)));
 }
-function others(...names) {
-  if (!cases) { api('getCases').then(r => { cases = r; const el = $('#cases'); if (el) el.outerHTML = others(...el.dataset.names.split('|')); }, e => say(e.message, true)); return `<div id="cases" data-names="${h(names.join('|'))}"><div class="glass skel"></div></div>`; }
-  const l = cases.filter(c => names.includes(c.사업)), where = [...new Set(l.map(c => c.지역))].sort();
-  if (!where.includes(region)) region = '';
-  return `<div id="cases" data-names="${h(names.join('|'))}">${part('다른 시·도와 해외 사업', `<div class="glass pad"><div class="tools" style="margin-bottom:8px"><select data-region aria-label="지역 고르기" style="flex:0 1 200px"><option value="">모든 지역</option>${options(where, region)}</select></div><div id="caserows">${caseRows(names)}</div></div>`, `<span class="tag">${l.length}건</span><span class="sub">2022~2026년</span>`)}</div>`;
+const pastRow = c => `<div class="row"><input type="checkbox" aria-label="${h(c.사업명)} 체크" data-case="${h(c.ID)}" ${c.선택 ? 'checked' : ''}><div class="grow"><div class="ttl">${c.링크 ? out(c.링크, h(c.사업명)) : h(c.사업명)} ${c.구분 === '동일' ? '<span class="tag ok">같은 사업</span>' : c.구분 === '유사' ? '<span class="tag">비슷한 사업</span>' : ''}</div><div class="sub">${h([`${c.연도}년`, c.구분 === '우리' ? '' : c.지역, c.구분 === '우리' ? '' : c.기관, c.사업].filter(Boolean).join(' · '))}</div><div>${h(c.내용)}</div>${c.참고할점 ? `<div class="sub">참고할 점: ${h(c.참고할점)}</div>` : ''}</div></div>`;
+function pastRows() {
+  const l = pastList();
+  if (past.q || past.kind === KINDS[3]) return `<p class="sub" role="status" style="margin-bottom:8px">${l.length}건${l.length > 100 ? ' 중 100건을 보여 줍니다. 낱말을 더 넣어 주세요.' : ''}</p>${list(l.slice(0, 100).map(pastRow), past.q ? '찾는 기록이 없습니다.' : '체크한 기록이 없습니다. 기록 앞의 네모를 누르면 여기에 모입니다.')}`;
+  return [...new Set(l.map(c => String(c.연도)))].map(y => `<details class="more" data-year="${h(y)}"><summary><span>${h(y)}년</span> <span class="tag">${l.filter(c => String(c.연도) === y).length}건</span><svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg></summary><div></div></details>`).join('<br>') || '<p class="sub">조건에 맞는 기록이 없습니다.</p>';
+}
+function fillPast() {
+  const el = $('#cases'); if (!el) return;
+  if (!cases) { el.innerHTML = '<div class="glass skel"></div>'; api('getCases').then(r => { cases = r; fillPast(); }, e => { el.innerHTML = ''; say(e.message, true); }); return; }
+  const l = pastScope(), n = k => l.filter(c => inKind(c, k)).length;
+  past.kind = past.kind || KINDS.find(n) || KINDS[0];
+  const mine = l.filter(c => inKind(c, past.kind)), biz = [...new Set(mine.map(c => c.사업))].sort((a, b) => a.localeCompare(b, 'ko')), where = past.kind === KINDS[0] ? [] : [...new Set(mine.map(c => c.지역))].sort();
+  if (!biz.includes(past.p)) past.p = ''; if (!where.includes(past.region)) past.region = '';
+  el.innerHTML = `<div class="chips" style="margin-bottom:12px">${KINDS.map(k => `<button type="button" data-pastkind="${k}" aria-pressed="${k === past.kind}">${k} ${n(k)}</button>`).join('')}</div><div class="tools" style="margin-bottom:12px"><input type="search" data-pastq aria-label="지난 사업 기록에서 찾기" placeholder="사업, 내용, 기관, 연도" value="${h(past.q)}">${biz.length > 1 ? `<select data-pastsel="p" aria-label="사업 고르기"><option value="">모든 사업</option>${options(biz, past.p)}</select>` : ''}${where.length > 1 ? `<select data-pastsel="region" aria-label="지역 고르기"><option value="">모든 지역</option>${options(where, past.region)}</select>` : ''}</div><div id="pastrows">${pastRows()}</div>`;
 }
 
 // 산출 근거 '30만 원×4명'에서 금액을 계산한다. 곱셈 식이 아니면 0이다.
@@ -431,7 +447,8 @@ async function openSheet(file) {
 }
 
 // ---------- 화면 ----------
-const itemRow = n => `<div class="row"><input type="checkbox" id="n${h(n.ID)}" data-pick="${h(n.ID)}" ${n.선택 ? 'checked' : ''}><div class="grow"><label for="n${h(n.ID)}" data-live="t${h(n.ID)}">${h(n.제목)}</label><div class="sub">${h(n.작성일)}${n.마감일 ? ` · 마감 ${h(n.마감일)}${n.마감일 < S.today ? ' <span class="tag bad">마감 지남</span>' : ''}` : ''}${n.링크 ? ` · ${out(n.링크, '원문')}` : ''}${n.코너 === '자원연계·공모' && !n.마감일 ? ` <label>마감일 확인 필요 <input type="date" data-save="뉴스레터|${h(n.ID)}|마감일" style="width:auto"></label>` : ''}</div><div class="sub" data-live="b${h(n.ID)}" style="white-space:pre-line">${h(n.내용)}</div>${n.코너 === S.story ? '' : more('고치기', editItem(n))}</div></div>`;
+const itemRow = n => `<div class="row"><input type="checkbox" id="n${h(n.ID)}" data-pick="${h(n.ID)}" ${n.선택 ? 'checked' : ''}><div class="grow"><label for="n${h(n.ID)}" data-live="t${h(n.ID)}">${h(n.제목)}</label><div class="sub">${h(n.작성일)}${n.마감일 ? ` · 마감 ${h(n.마감일)}${n.마감일 < S.today ? ' <span class="tag bad">마감 지남</span>' : ''}` : ''}${n.링크 ? ` · ${out(n.링크, '원문')}` : ''}${n.코너 === '자원연계·공모' && !n.마감일 ? ` <label>마감일 확인 필요 <input type="date" data-save="뉴스레터|${h(n.ID)}|마감일" style="width:auto"></label>` : ''}</div><div class="sub" data-live="b${h(n.ID)}" style="white-space:pre-line">${h(n.내용)}</div>${n.코너 === S.story ? '' : more('고치기', editItem(n))}</div><div class="move">${[['up', '위로'], ['down', '아래로']].map(([k, t]) => `<button type="button" class="btn" data-act="move" data-dir="${k}" data-id="${h(n.ID)}" aria-label="${h(n.제목)} ${t} 옮기기"><svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg></button>`).join('')}</div></div>`;
+const byOrder = (a, b) => (Number(a.순서) || 1e6) - (Number(b.순서) || 1e6) || (a.코너 === S.story ? a.작성일.localeCompare(b.작성일) : (a.마감일 || '9999').localeCompare(b.마감일 || '9999'));
 const editItem = n => { const at = k => `aria-label="${k}" data-save="뉴스레터|${h(n.ID)}|${k}"`, mine = n.ID.startsWith('my-'); return `<div class="fields" style="padding:10px 0"><label class="f wide">제목<input ${at('제목')} value="${h(n.제목)}"></label><label class="f">코너<select ${at('코너')}>${options(S.corners, n.코너)}</select></label>${mine ? `<label class="f">링크<input type="url" ${at('링크')} value="${h(n.링크)}"></label>` : ''}<label class="f wide">제목 아래에 넣을 내용<textarea ${at('내용')}>${h(n.내용)}</textarea></label>${mine ? `<div class="end">${btn('remove', '지우기', false, `data-tab="뉴스레터" data-id="${h(n.ID)}"`)}</div>` : ''}</div>`; };
 // 찾은 글을 이번 호의 코너에 바로 넣는다.
 const toNews = t => view === '홈' ? '' : S.뉴스레터.some(n => n.링크 === t.링크 && n.코너 !== S.story) ? '<span class="tag ok">이번 호에 있음</span>' : `<select data-tonews="${h(t.ID)}" aria-label="${h(t.제목)} 사-적인 뉴스에 넣기" style="width:auto;max-width:150px"><option value="">뉴스에 넣기</option>${options(S.corners)}</select>`;
@@ -620,16 +637,16 @@ const VIEWS = {
   },
   '사-적인 뉴스'() {
     const s = S.settings, items = S.뉴스레터.filter(n => n.코너 !== S.story);
-    return page(`사-적인 뉴스 ${h(s.발행월)}월호 · vol. ${S.volume}`, `${h(s.지난발행일)} 이후 홈페이지에 올라온 글을 매일 아침 모읍니다. 공모와 자원연계는 이 달에 신청할 수 있는 것을 부산사회공헌정보센터에서도 찾아 마감일 순으로 넣습니다. 실을 글을 고르고 원고를 만드세요.`, `<section class="glass pad" id="additem">${more('찾은 글 직접 추가', `<form class="fields" style="padding:12px 0 0" data-form="addItem"><label class="f">코너<select name="a" required><option value=""></option>${options(S.corners)}</select></label><label class="f">제목<input name="b" placeholder="[기관명] 제목" required></label><label class="f">링크(없으면 비움)<input name="c" type="url" placeholder="https://"></label><label class="f wide">제목 아래에 넣을 내용(선택)<textarea name="d"></textarea></label><div class="end"><button class="btn main">추가</button></div></form>`)}</section>${S.corners.map(c => { const l = items.filter(n => n.코너 === c); if (c === '자원연계·공모') l.sort((a, b) => (a.마감일 || '9').localeCompare(b.마감일 || '9')); const see = c === '자원연계·공모' ? `<p class="sub" style="margin:10px 4px 0">복지넷과 사회공헌센터 공모는 <a href="#복지 소식">복지 소식</a> 화면의 <strong>내 컴퓨터에서 담는 게시판</strong>으로 넣습니다. ${out('https://proposal.chest.or.kr', '사랑의열매 배분신청')}은 직접 보고 위의 <strong>찾은 글 직접 추가</strong>에 넣어 주세요.</p>` : ''; return part(h(c), list(l.map(itemRow), '이번 호에 넣은 글이 없습니다.') + see, `<span class="tag" data-live="c${h(c)}">${l.filter(n => n.선택).length}/${l.length}건 선택</span>${btn('addTo', '글 추가', false, `data-corner="${h(c)}"`)}`); }).join('') || '<p class="glass empty" style="margin-bottom:26px">아직 모은 글이 없습니다. 위의 단추를 눌러 주세요.</p>'}
+    return page(`사-적인 뉴스 ${h(s.발행월)}월호 · vol. ${S.volume}`, `${h(s.지난발행일)} 이후 홈페이지에 올라온 글을 매일 아침 모읍니다. 공모와 자원연계는 이 달에 신청할 수 있는 것을 부산사회공헌정보센터에서도 찾아 마감일 순으로 넣습니다. 실을 글을 고르고 원고를 만드세요.`, `<section class="glass pad" id="additem">${more('찾은 글 직접 추가', `<form class="fields" style="padding:12px 0 0" data-form="addItem"><label class="f">코너<select name="a" required><option value=""></option>${options(S.corners)}</select></label><label class="f">제목<input name="b" placeholder="[기관명] 제목" required></label><label class="f">링크(없으면 비움)<input name="c" type="url" placeholder="https://"></label><label class="f wide">제목 아래에 넣을 내용(선택)<textarea name="d"></textarea></label><div class="end"><button class="btn main">추가</button></div></form>`)}</section>${S.corners.map(c => { const l = items.filter(n => n.코너 === c).sort(byOrder); const see = c === '자원연계·공모' ? `<p class="sub" style="margin:10px 4px 0">복지넷과 사회공헌센터 공모는 <a href="#복지 소식">복지 소식</a> 화면의 <strong>내 컴퓨터에서 담는 게시판</strong>으로 넣습니다. ${out('https://proposal.chest.or.kr', '사랑의열매 배분신청')}은 직접 보고 위의 <strong>찾은 글 직접 추가</strong>에 넣어 주세요.</p>` : ''; return part(h(c), list(l.map(itemRow), '이번 호에 넣은 글이 없습니다.') + see, `<span class="tag" data-live="c${h(c)}">${l.filter(n => n.선택).length}/${l.length}건 선택</span>${btn('addTo', '글 추가', false, `data-corner="${h(c)}"`)}`); }).join('') || '<p class="glass empty" style="margin-bottom:26px">아직 모은 글이 없습니다. 위의 단추를 눌러 주세요.</p>'}
       ${part('직접 쓰는 글', `<div class="glass fields">${writeBox('제목', '메일 제목')}${writeBox('인사말', '인사말', 1)}${writeBox('인물소개', '인물 소개(선택)', 1)}</div>`)}
-      <div class="tools" style="margin-bottom:26px">${btn('build', '원고 만들기', true)}</div>${result(false)}${finishBox('finish', s.발행월)}${refs('뉴스레터')}${others('사-적인 뉴스', '서포터즈·구독자')}`, btn('collect', '지금 글 모으기'));
+      <div class="tools" style="margin-bottom:26px">${btn('build', '원고 만들기', true)}</div>${result(false)}${finishBox('finish', s.발행월)}${refs('뉴스레터')}`, btn('collect', '지금 글 모으기'));
   },
   '협의회 이야기'() {
-    const s = S.settings, l = S.뉴스레터.filter(n => n.코너 === S.story);
+    const s = S.settings, l = S.뉴스레터.filter(n => n.코너 === S.story).sort(byOrder);
     return page(`협의회 이야기 ${h(s.이야기발행월)}월호 · Vol. ${S.storyVolume}`, `협의회의 지난달 활동을 알리는 두 번째 뉴스레터입니다. ${h(s.이야기지난발행일)} 이후 활동사진 게시판의 글을 모읍니다.`, `${part('지난달 활동', list(l.map(itemRow), '아직 모은 활동이 없습니다. 위의 단추를 눌러 주세요.'), `<span class="tag" data-live="story">${l.filter(n => n.선택).length}/${l.length}건 선택</span>`)}
       ${part('직접 쓰는 글', `<div class="glass fields">${writeBox('이야기인사말', '인사말(비우면 늘 쓰던 인사말이 들어갑니다)', 1)}</div>`)}
       <section class="glass pad">${more('활동 직접 추가', `<form class="fields" style="padding:12px 0 0" data-form="addItem"><input type="hidden" name="a" value="${h(S.story)}"><label class="f">활동 이름<input name="b" required></label><label class="f">링크<input name="c" type="url" placeholder="https://" required></label><div class="end"><button class="btn">추가</button></div></form>`)}</section>
-      <div class="tools" style="margin-bottom:26px">${btn('buildStory', '원고 만들기', true)}</div>${result(true)}${finishBox('finishStory', s.이야기발행월)}${others('협의회 이야기')}`, btn('collect', '지금 글 모으기'));
+      <div class="tools" style="margin-bottom:26px">${btn('buildStory', '원고 만들기', true)}</div>${result(true)}${finishBox('finishStory', s.이야기발행월)}`, btn('collect', '지금 글 모으기'));
   },
   '사업 계획'() {
     const all = S.기록.준비, cols = S.기록양식.준비, names = S.사업목록, ready = r => r.상태 === '완료', late = r => !ready(r) && r.마감일 && r.마감일 < S.today, ask = r => r.상태 === '확인 필요';
@@ -639,7 +656,7 @@ const VIEWS = {
     const rows = l => `<div class="list glass">${l.map(row).join('')}</div>`, due = (a, b) => (a.마감일 || '9') < (b.마감일 || '9') ? -1 : (a.마감일 || '9') > (b.마감일 || '9') ? 1 : 0;
     if (!prep) {
       const soon = all.filter(r => !ready(r) && r.마감일 && daysTo(r.마감일) <= 7).sort(due), asks = all.filter(r => ask(r) && !soon.includes(r)).sort(due), by = l => names.filter(p => l.some(r => r.사업 === p)).map(p => `<h3 class="sub" style="margin:14px 4px 6px">${h(p)}</h3>${rows(l.filter(r => r.사업 === p))}`).join('');
-      return page('사업 계획', '사업을 누르면 계획, 목표, 예산, 할 일, 준비 항목, 다른 시·도와 해외 사업을 한 화면에서 봅니다. 마감일과 시간은 인수인계서의 월에 맞춘 제안이니 일정이 정해지면 고쳐 주세요.', `${chips}${part('사업별 진행', list(names.map(p => { const l = all.filter(r => r.사업 === p), d = n(l, ready); return `<div class="row"><div class="grow" data-live="p${h(p)}"><button type="button" class="plainlink ttl" data-prep="${h(p)}">${h(p)}</button> ${tags(l)}<div class="sub">예산 ${won(sum(S.예산.filter(b => b.사업 === p), '예산액'))} · 남음 ${over(rest(S.예산.filter(b => b.사업 === p)))}</div>${meter(p, d, l.length)}</div><span class="due" data-live="q${h(p)}">${d}/${l.length}<small>${l.length ? Math.round(d / l.length * 100) : 0}%</small></span></div>`; }), ''))}
+      return page('사업 계획', '사업을 누르면 계획, 목표, 예산, 할 일, 준비 항목, 지난 사업 기록을 한 화면에서 봅니다. 마감일과 시간은 인수인계서의 월에 맞춘 제안이니 일정이 정해지면 고쳐 주세요.', `${chips}${part('사업별 진행', list(names.map(p => { const l = all.filter(r => r.사업 === p), d = n(l, ready); return `<div class="row"><div class="grow" data-live="p${h(p)}"><button type="button" class="plainlink ttl" data-prep="${h(p)}">${h(p)}</button> ${tags(l)}<div class="sub">예산 ${won(sum(S.예산.filter(b => b.사업 === p), '예산액'))} · 남음 ${over(rest(S.예산.filter(b => b.사업 === p)))}</div>${meter(p, d, l.length)}</div><span class="due" data-live="q${h(p)}">${d}/${l.length}<small>${l.length ? Math.round(d / l.length * 100) : 0}%</small></span></div>`; }), ''))}
         <section class="glass pad">${more('새 사업 추가', `<form class="fields" style="padding:12px 0 0" data-form="addRecord" data-tab="사업계획"><label class="f">사업 이름<input name="0" required></label><input type="hidden" name="1" value="계획 중"><div class="end"><button class="btn main">추가</button></div></form>`)}</section>
         <section class="glass pad">${more(`${S.해 + 1}년으로 넘기기`, `<p class="sub" style="margin:4px 0 12px">지금 시트를 통째로 보관한 뒤 날짜와 실적만 새로 시작합니다. 12월 실적 보고를 마치고 누르세요.${S.today < `${S.해}-12-01` ? ` ${S.해}년 12월 1일부터 누를 수 있습니다.` : ''}</p>${S.today < `${S.해}-12-01` ? '' : btn('nextYear', `${S.해 + 1}년 시작하기`, true)}${S.보관.map(([y, u]) => `<p style="margin-top:10px">${out(u, `${y}년 보관 시트 열기`)}</p>`).join('')}`)}</section>
         ${part('7일 안에 준비할 것', by(soon) || '<p class="glass empty">7일 안에 준비할 것이 없습니다.</p>', `<span class="tag">${soon.length}건</span>`)}${part('확인이 필요한 것', by(asks) || '<p class="glass empty">확인할 것이 없습니다.</p>', `<span class="tag">${asks.length}건</span>`)}`);
@@ -653,12 +670,12 @@ const VIEWS = {
       ${part('예산', `${money.some(roundOf) ? `<div style="margin-bottom:14px">${moneyTable(money, '회차')}</div>` : ''}${money.length ? budgetTree(money, LEVELS) : '<p class="glass empty">넣은 예산이 없습니다.</p>'}<div class="glass pad" style="margin-top:10px">${addBudget(prep)}${money.length ? `<br>${spend(money)}<br>${change(money)}<div class="tools" style="margin-top:8px">${btn('addRound', `${last + 1}차 예산 만들기`, false, `data-ids="${h(money.filter(b => last === 1 || roundOf(b) === last).map(b => b.ID).join())}"`)}</div>` : ''}</div>${S.지출.some(e => money.some(b => b.ID === String(e.예산ID))) ? `<h3 class="sub" style="margin:18px 4px 6px">지출 내역</h3>${spent(money)}` : ''}`, `<span class="tag" data-live="money">${over(rest(money))}${rest(money) < 0 ? '' : ' 남음'}</span>`)}
       ${changesOf(money).length ? changes(money) : ''}${areaTasks(prep)}
       ${[['체크', '준비할 일'], ['물품', '물품'], ['역할', '역할 나누기'], ['큐시트', '큐시트']].map(([k, title]) => { const l = mine.filter(r => r.구분 === k); return l.length ? part(title, k === '큐시트' ? rows(l) : groups(l).map(g => { const m = l.filter(r => r.분야 === g).sort(due); return more(`<span>${h(g || '기타')}</span> <span class="tag" data-live="${k}${h(g)}">${n(m, ready)}/${m.length}</span>`, rows(m), true); }).join(''), `<span class="tag">${l.length}건</span>`) : ''; }).join('')}
-      <section class="glass pad">${mine.some(r => !ready(r) && r.마감일) || open().some(t => t.사업 === prep) ? `${more('행사일에 맞춰 마감일 함께 옮기기', `<form class="fields" style="padding:12px 0 0" data-form="shiftPrep"><input type="hidden" name="a" value="${h(prep)}"><label class="f">처음 정한 날<input name="b" type="date" required></label><label class="f">바뀐 날<input name="c" type="date" required></label><p class="wide sub">두 날짜의 차이만큼 이 사업의 끝나지 않은 준비 항목 마감일이 모두 옮겨집니다. 할 일은 아래에서 고른 것만 옮겨집니다.</p>${open().filter(t => t.사업 === prep && t.마감일).map(t => `<label class="wide" style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="d" value="${h(t.ID)}"><span>${h(t.업무)} <span class="sub">${short(t.마감일)}</span></span></label>`).join('')}<div class="end"><button class="btn main">마감일 옮기기</button></div></form>`)}<br>` : ''}${more('항목 추가', `<form class="fields" style="padding:12px 0 0" data-form="addRecord" data-tab="준비">${cols.map((c, i) => field(c, `name="${i}" ${i ? '' : 'required'}`, { 사업: prep, 구분: '체크', 상태: '미착수' }[c[0]])).join('')}<div class="end"><button class="btn main">추가</button></div></form>`)}</section>${(REF[prep] || []).map(refs).join('')}${others(prep, ...(prep === '051영화제' ? ['후원'] : []))}${!mine.length && !money.length ? btn('remove', '이 사업 지우기', false, `data-tab="사업계획" data-id="${h(plan.ID)}"`) : ''}`);
+      <section class="glass pad">${mine.some(r => !ready(r) && r.마감일) || open().some(t => t.사업 === prep) ? `${more('행사일에 맞춰 마감일 함께 옮기기', `<form class="fields" style="padding:12px 0 0" data-form="shiftPrep"><input type="hidden" name="a" value="${h(prep)}"><label class="f">처음 정한 날<input name="b" type="date" required></label><label class="f">바뀐 날<input name="c" type="date" required></label><p class="wide sub">두 날짜의 차이만큼 이 사업의 끝나지 않은 준비 항목 마감일이 모두 옮겨집니다. 할 일은 아래에서 고른 것만 옮겨집니다.</p>${open().filter(t => t.사업 === prep && t.마감일).map(t => `<label class="wide" style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="d" value="${h(t.ID)}"><span>${h(t.업무)} <span class="sub">${short(t.마감일)}</span></span></label>`).join('')}<div class="end"><button class="btn main">마감일 옮기기</button></div></form>`)}<br>` : ''}${more('항목 추가', `<form class="fields" style="padding:12px 0 0" data-form="addRecord" data-tab="준비">${cols.map((c, i) => field(c, `name="${i}" ${i ? '' : 'required'}`, { 사업: prep, 구분: '체크', 상태: '미착수' }[c[0]])).join('')}<div class="end"><button class="btn main">추가</button></div></form>`)}</section>${(REF[prep] || []).map(refs).join('')}${!mine.length && !money.length ? btn('remove', '이 사업 지우기', false, `data-tab="사업계획" data-id="${h(plan.ID)}"`) : ''}`);
   },
-  교육: () => page('교육', '교육일을 넣으면 3일 전과 전날 안내 문자, 30일 뒤 확인이 할 일에 들어갑니다. 날짜를 고치면 함께 옮겨집니다.', records('교육', '교육 목록', '등록한 교육이 없습니다. 아래에 3월 신입 교육부터 넣어 보세요.') + areaTasks('신입복지사교육', '타직급교육', '외부협력교육', '교육') + refs('교육') + others('신입복지사교육', '타직급교육', '외부협력교육')),
+  교육: () => page('교육', '교육일을 넣으면 3일 전과 전날 안내 문자, 30일 뒤 확인이 할 일에 들어갑니다. 날짜를 고치면 함께 옮겨집니다.', records('교육', '교육 목록', '등록한 교육이 없습니다. 아래에 3월 신입 교육부터 넣어 보세요.') + areaTasks('신입복지사교육', '타직급교육', '외부협력교육', '교육') + refs('교육')),
   영화제() {
     const l = S.기록.영화제, count = v => l.filter(r => r.상태 === v).length;
-    return page('051영화제', '출품작 접수부터 심사, 시상까지 봅니다.', `${l.length ? `<div class="chips" style="margin-bottom:22px" data-live="film">${['접수', '서류 확인', '심사 중', '본선', '수상', '제외'].map(v => `<span class="tag">${v} ${count(v)}</span>`).join('')}<span class="tag ok">상금 ${won(sum(l, '상금'))}</span></div>` : ''}${records('영화제', '출품작', '접수한 작품이 없습니다. 공모 접수는 7월에 시작합니다.')}${areaTasks('051영화제')}${refs('051영화제')}${others('051영화제')}`);
+    return page('051영화제', '출품작 접수부터 심사, 시상까지 봅니다.', `${l.length ? `<div class="chips" style="margin-bottom:22px" data-live="film">${['접수', '서류 확인', '심사 중', '본선', '수상', '제외'].map(v => `<span class="tag">${v} ${count(v)}</span>`).join('')}<span class="tag ok">상금 ${won(sum(l, '상금'))}</span></div>` : ''}${records('영화제', '출품작', '접수한 작품이 없습니다. 공모 접수는 7월에 시작합니다.')}${areaTasks('051영화제')}${refs('051영화제')}`);
   },
   후원() {
     const p = sum(film(), '약정액'), all = k => [...new Set(S.후원.map(x => x[k]).filter(Boolean))].sort();
@@ -666,7 +683,7 @@ const VIEWS = {
     return page('후원', '연락일을 넣으면 그날 아침 메일과 캘린더로 알립니다. 입금 뒤 감사 인사나 결과 공유가 빠져도 메일로 알립니다.', `<section data-live="fund"><div class="glass pad"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;margin-bottom:10px"><strong>영화제 약정 ${won(p)} / 목표 ${won(S.fundGoal)}</strong><span class="sub">입금 ${won(sum(film(), '입금액'))} · 약정했지만 아직 안 들어온 돈 ${won(film().filter(x => x.상태 !== '거절').reduce((n, x) => n + Math.max(0, Number(x.약정액) - Number(x.입금액)), 0))} · 부족 ${won(Math.max(0, S.fundGoal - p))}</span></div>${meter('영화제 후원 약정', p, S.fundGoal)}</div></section>
       <section class="glass pad">${more('엑셀로 한꺼번에 올리기', `<p class="sub" style="margin:4px 0 10px">엑셀(.xlsx)이나 CSV 파일을 고르면 칸을 알아서 맞추고, 저장하기 전에 보여 줍니다. 같은 이름은 한 곳으로 합치고 이미 적어 둔 값은 바꾸지 않습니다.</p><input type="file" id="upfile" accept=".xlsx,.csv" aria-label="후원처 엑셀 파일"><div id="up" aria-live="polite">${upBox()}</div>`, Boolean(up))}<br>${more('후원처 하나 추가', `<form class="fields" style="padding:12px 0 0" data-form="addSponsor"><label class="f">후원처 이름<input name="a" required></label><label class="f">사업<select name="b">${options(S.사업목록, '051영화제')}</select></label><div class="end"><button class="btn main">추가</button></div></form>`)}</section>
       ${part('후원처', `<div class="tools" style="margin-bottom:10px"><input type="search" data-filter="후원" aria-label="후원처 찾기" placeholder="이름, 담당자, 메모">${sel('사업', '모든 사업', all('사업'))}${sel('분류', '모든 분류', all('분류'))}${sel('상태', '모든 상태', SPONSOR_STATES)}${sel('순서', '', ['다음 연락일순', '이름순', '분류순', '약정액순'])}</div><div class="list glass" data-rows="후원">${sponsorRows()}</div>`, `<span class="tag">${S.후원.length}곳</span>`)}
-      ${refs('후원')}${others('후원')}`);
+      ${refs('후원')}`);
   },
   '예산과 목표'() {
     const l = S.예산, ways = { 사업별: ['사업', ...LEVELS], '관·항·목별': LEVELS, 재원별: ['재원', '사업'], 회차별: ['사업', '회차'] }, total = sum(l, '예산액');
@@ -699,11 +716,12 @@ const VIEWS = {
     if (reportWeek) return page('주간 업무 보고', '고른 날이 든 주의 월요일부터 일요일까지를 모읍니다. 마친 일은 마감일을 기준으로 넣으니 보내기 전에 고쳐 주세요.', `${kinds}<div class="tools" style="margin-bottom:18px;align-items:center"><input type="date" data-weekday aria-label="보고할 주" value="${reportWeek}" style="flex:0 1 190px">${btn('copyReport', '글 복사', true)}</div><textarea class="glass" id="report" aria-label="주간 업무 보고" style="min-height:560px;padding:22px">${h(weekText(reportWeek))}</textarea>`);
     return page('월별 실적 보고서', '그달에 적어 둔 업무, 교육, 뉴스레터, 후원, 지출로 보고서를 만듭니다. 만든 글은 여기서 고쳐 복사하세요.', `${kinds}<div class="tools" style="margin-bottom:18px;align-items:center"><input type="month" data-report aria-label="보고할 달" value="${reportMonth}" max="${S.today.slice(0, 7)}" style="flex:0 1 190px">${btn('copyReport', '글 복사', true)}${btn('copyReportPrompt', '챗GPT 요청문 복사')}</div>${old ? '<p class="glass pad" style="margin-bottom:12px">업무일지는 최근 넉 달 것만 들어갑니다. 더 오래된 일지는 업무 시트에서 확인해 주세요.</p>' : ''}<textarea class="glass" id="report" aria-label="월별 실적 보고서" style="min-height:640px;padding:22px">${h(monthText(reportMonth))}</textarea><p class="sub" style="padding:8px 4px">업무는 마감일이 그달인 것을 넣습니다. 후원은 그달에 마지막으로 연락하거나 금액을 고친 곳이 나옵니다.</p>`);
   },
-  아카이브: () => page('아카이브', '자료마다 보관 위치, 공개 여부, 게재 동의를 적어 둡니다.', records('아카이브', '자료 목록', '등록한 자료가 없습니다.') + areaTasks('아카이브') + refs('아카이브') + others('아카이브')),
+  아카이브: () => page('아카이브', '자료마다 보관 위치, 공개 여부, 게재 동의를 적어 둡니다.', records('아카이브', '자료 목록', '등록한 자료가 없습니다.') + areaTasks('아카이브') + refs('아카이브')),
   홍보물: () => page('홍보물 재고', '남은 수량이 기준 수량 이하가 되면 월요일 메일로 알립니다.', `${S.기록.홍보물.length ? `<section class="glass pad">${more('쓰거나 더 만든 수량 적기', `<form class="fields" style="padding:12px 0 0" data-form="useStock"><label class="f">홍보물<select name="a" required><option value=""></option>${S.기록.홍보물.map(p => `<option value="${h(p.ID)}">${h(p.이름)} (${Number(p.남은수량 || 0)}개 남음)</option>`).join('')}</select></label><label class="f">구분<select name="b"><option value="사용">사용</option><option value="추가">추가(더 만듦)</option></select></label><label class="f">수량<input name="c" inputmode="numeric" required></label><label class="f">행사나 쓴 곳<input name="d"></label><label class="f">날짜<input name="e" type="date" value="${S.today}" required></label><div class="end"><button class="btn main">적기</button></div></form>`, true)}</section>` : ''}${records('홍보물', '홍보물', '등록한 홍보물이 없습니다.')}${S.홍보물사용.length ? part('사용 기록', list([...S.홍보물사용].reverse().sort((a, b) => a.날짜 < b.날짜 ? 1 : a.날짜 > b.날짜 ? -1 : 0).map(u => `<div class="row"><div class="grow"><div class="ttl">${h(S.기록.홍보물.find(p => p.ID === String(u.홍보물ID))?.이름 || '지운 홍보물')}</div><div class="sub">${h([u.날짜, u.쓴곳].filter(Boolean).join(' · '))}</div></div><span class="due">${u.구분 === '추가' ? '+' : '-'}${Number(u.수량).toLocaleString()}개</span>${btn('remove', '지우기', false, `data-tab="홍보물사용" data-id="${h(u.ID)}"`)}</div>`), '')) : ''}`),
   '수정 요청': () => page('수정 요청', '불편한 점이나 바꾸고 싶은 것을 적어 주세요. 적은 내용은 업무 시트에 쌓이고, 고친 뒤 여기에 상태와 답변이 남습니다.', `<section class="glass pad"><form class="fields" data-form="addRecord" data-tab="수정요청"><label class="f wide">내용<textarea name="0" required placeholder="예: 할 일을 사업별로 묶어서 보고 싶어요"></textarea></label><label class="f">어느 화면인가요<select name="1"><option value="">잘 모르겠음</option>${options(Object.values(MENU).flat().map(x => x[0]), '')}</select></label><input type="hidden" name="2" value="${S.today}"><input type="hidden" name="3" value="접수"><input type="hidden" name="4" value=""><div class="end"><button class="btn main">요청하기</button></div></form></section>${records('수정요청', '보낸 요청', '보낸 요청이 없습니다.', true)}`),
   '결과 메모': () => page('사업별 결과 메모', '사업이 끝날 때마다 적어 두면 다음 해 계획과 결과보고에 쓸 수 있습니다.', records('결과메모', '결과 메모', '적은 메모가 없습니다.')),
   '뉴스레터 성과': () => page('뉴스레터 성과', '스티비의 발송 결과를 호마다 옮겨 적습니다.', openRates() + records('발송성과', '발송 결과', '적은 결과가 없습니다. 최근 호부터 넣어 보세요.')),
+  '사업 기록': () => page('사업 기록', '우리 협의회의 2017~2026년 사업과 다른 시·도, 해외의 2022~2026년 사업 가운데 지금까지 조사한 것을 모았습니다. 기록 앞의 네모에 체크하면 체크한 기록에 따로 모입니다. 우리 협의회 기록은 홈페이지에 공개된 내용이라 빠진 것이 있을 수 있습니다.', ''),
   '참고 자료': () => page('업무별 참고 자료', '학술 논문과 정부 자료입니다. 제목을 누르면 원문이나 내려받는 곳이 열립니다.', `${finder('참고', '참고 자료')}<div data-rows="참고">${Object.keys(S.자료 || {}).map(k => refs(k).replace('참고 자료', h(k))).join('')}</div>` || '<p class="glass empty">등록한 자료가 없습니다.</p>'),
   '복지 소식'() {
     month = month || S.today.slice(0, 7);
@@ -780,7 +798,7 @@ function resultText(p) { // 사업계획, 목표, 기록, 예산, 결과 메모�
 // ---------- 월별 실적 끝 ----------
 const fillDoc = () => S.문서양식[docName].replace(/\[\[(.+?)\]\]/g, (m, n) => blanks[n] || `[${n}]`);
 
-const MENU = { 오늘: [['홈', 'home'], ['업무일지', 'pen'], ['할 일', 'check'], ['일정', 'cal']], 사업: [['사업 계획', 'check'], ['사-적인 뉴스', 'mail'], ['협의회 이야기', 'talk'], ['교육', 'book'], ['영화제', 'film'], ['후원', 'heart'], ['예산과 목표', 'coin']], 자료: [['기관 주소록', 'place'], ['연락처', 'user'], ['문서 초안', 'doc'], ['월별 실적', 'chart'], ['참고 자료', 'link'], ['아카이브', 'box'], ['홍보물', 'pin'], ['결과 메모', 'talk'], ['뉴스레터 성과', 'chart']], 정보: [['복지 소식', 'news'], ['마케팅 트렌드', 'trend']], 개인: [['연차', 'sun'], ['수정 요청', 'talk']] };
+const MENU = { 오늘: [['홈', 'home'], ['업무일지', 'pen'], ['할 일', 'check'], ['일정', 'cal']], 사업: [['사업 계획', 'check'], ['사-적인 뉴스', 'mail'], ['협의회 이야기', 'talk'], ['교육', 'book'], ['영화제', 'film'], ['후원', 'heart'], ['예산과 목표', 'coin']], 자료: [['기관 주소록', 'place'], ['연락처', 'user'], ['문서 초안', 'doc'], ['월별 실적', 'chart'], ['사업 기록', 'box'], ['참고 자료', 'link'], ['아카이브', 'box'], ['홍보물', 'pin'], ['결과 메모', 'talk'], ['뉴스레터 성과', 'chart']], 정보: [['복지 소식', 'news'], ['마케팅 트렌드', 'trend']], 개인: [['연차', 'sun'], ['수정 요청', 'talk']] };
 function menu() {
   const late = open().filter(t => t.마감일 < S.today).length, was = [...document.querySelectorAll('#side details')].filter(d => d.open).map(d => d.dataset.g);
   $('#side').innerHTML = `<a class="logo" href="#홈"><img src="logo.png" alt="부산광역시사회복지협의회"><span>업무관리</span></a>${Object.entries(MENU).map(([g, l]) => `<details data-g="${g}" ${was.includes(g) || l.some(x => x[0] === view) || (!was.length && ['오늘', '사업'].includes(g)) ? 'open' : ''}><summary>${g}<svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>${l.map(([k, i]) => `<a class="go" href="#${k}" ${k === view ? 'aria-current="page"' : ''}>${icon(i)}${k}${k === '할 일' && late ? `<b aria-label="기한 지난 일 ${late}건">${late}</b>` : ''}</a>`).join('')}</details>`).join('')}<div class="foot">${asApp() ? '' : '<button data-act="install">앱으로 설치</button>'}${out(S.bookUrl, '업무 시트 열기')}${out(S.requestUrl, '챗GPT 작업요청 시트')}<button data-act="signOut">로그아웃</button></div>`;
@@ -788,7 +806,7 @@ function menu() {
 // 긴 화면은 제목 아래에 바로 가기 버튼을 붙인다.
 const jumps = () => [...$('#main').querySelectorAll('section>.top>h2')];
 function draw() {
-  menu(); $('#main').innerHTML = VIEWS[view]();
+  menu(); $('#main').innerHTML = VIEWS[view]() + pastBox(); if (!$('[data-past]')) fillPast();
   const l = jumps(); if (view !== '홈' && l.length > 2) $('#main .head').insertAdjacentHTML('afterend', `<nav class="chips jump" aria-label="이 화면에서 바로 가기">${l.map((x, i) => `<button type="button" data-jump="${i}">${h(x.textContent)}</button>`).join('')}</nav>`);
 }
 // 입력하던 자리를 지키려고 합계처럼 바뀐 곳만 새로 그린다.
@@ -801,7 +819,7 @@ function live() {
 }
 function closeMenu() { document.body.classList.remove('menu'); $('#bar button').setAttribute('aria-expanded', 'false'); }
 function go() {
-  const k = decodeURIComponent(location.hash.slice(1)); view = VIEWS[k] ? k : '홈'; closeMenu();
+  const k = decodeURIComponent(location.hash.slice(1)); view = VIEWS[k] ? k : '홈'; past = {}; closeMenu();
   if (!S) return;
   draw(); document.title = `${view} · 협의회 업무관리`; scrollTo(0, 0); $('#main').focus({ preventScroll: true });
 }
@@ -863,6 +881,12 @@ const ACTS = {
   changeOn: b => { const f = $('[data-form="changeBudget"]'); f.closest('details').open = true; f.elements.a.value = b.dataset.id; afterChange(f); f.scrollIntoView({ block: 'center' }); f.elements.c.focus({ preventScroll: true }); },
   thank: b => sponsorDoc('후원 감사 편지', b.dataset.id),
   report: b => sponsorDoc('후원 결과 보고서', b.dataset.id),
+  move: b => {
+    const li = b.closest('li'), up = b.dataset.dir === 'up', next = up ? li.previousElementSibling : li.nextElementSibling; if (!next) return;
+    next[up ? 'before' : 'after'](li); b.focus();
+    const ids = [...li.parentElement.children].map(x => x.querySelector('[data-pick]').dataset.pick); ids.forEach((id, i) => { S.뉴스레터.find(n => n.ID === id).순서 = i + 1; });
+    stale(); later('orderItems', ids);
+  },
   addTo: b => { const d = $('#additem details'); d.open = true; $('#additem').scrollIntoView({ block: 'center' }); d.querySelector('[name="a"]').value = b.dataset.corner; d.querySelector('[name="b"]').focus({ preventScroll: true }); },
   toResult: () => { reportOf = prep; location.hash = '#월별 실적'; },
   nextYear: () => { const y = S.해 + 1, v = prompt(`지금 시트를 '${S.해}년 업무관리 보관'으로 복사해 두고 ${y}년을 시작합니다.\n\n비우는 것: 지출, 예산 변경 이력, 교육, 영화제 출품작, 후원 약정·입금액, 목표 실적\n새로 시작하는 것: 할 일, 준비 항목(같은 날짜의 ${y}년으로)\n그대로 두는 것: 예산액, 사업계획 내용, 후원처, 연락처, 일지, 결과 메모\n\n넘기려면 ${y}을 입력하세요.`); if (v === null) return; call('startYear', [v.trim()], update, `${y}년을 시작했습니다.`); },
@@ -879,7 +903,8 @@ document.addEventListener('click', e => {
   if (e.target.closest('[data-grab]')) { e.preventDefault(); return say('누르지 말고 즐겨찾기 막대로 끌어다 놓아 주세요.'); }
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.act) ACTS[b.dataset.act](b);
-  if ('prep' in b.dataset) { prep = b.dataset.prep; draw(); scrollTo(0, 0); }
+  if (b.dataset.pastkind) { past.kind = b.dataset.pastkind; fillPast(); }
+  if ('prep' in b.dataset) { prep = b.dataset.prep; past = {}; draw(); scrollTo(0, 0); }
   if (b.dataset.cut) { cut = b.dataset.cut; draw(); }
   if (b.dataset.kind) { reportOf = b.dataset.kind === '사업 결과' ? prep || S.사업목록[0] : ''; reportWeek = b.dataset.kind === '주간' ? S.today : ''; draw(); }
   if (b.dataset.jump) jumps()[b.dataset.jump].closest('section').scrollIntoView();
@@ -887,12 +912,18 @@ document.addEventListener('click', e => {
   if (b.dataset.doc) { docName = b.dataset.doc; draw(); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('menu')) { closeMenu(); $('#bar button').focus(); } });
+document.addEventListener('toggle', e => {
+  const d = e.target.dataset; if (!e.target.open) return;
+  if ('past' in d && !e.target.querySelector('.chips')) fillPast();
+  if (d.year && !e.target.lastElementChild.innerHTML) e.target.lastElementChild.innerHTML = list(pastList().filter(c => String(c.연도) === d.year).map(pastRow), '');
+}, true);
 document.addEventListener('input', e => {
   const d = e.target.dataset;
   if (e.target.name === '3' && e.target.form?.dataset.tab === '예산') { const n = calc(e.target.value); if (n) e.target.form.elements['2'].value = n.toLocaleString(); } // 산출 근거를 쓰면 예산액이 채워진다.
   if (d.find) { find[d.find] = e.target.value; $('#found').innerHTML = found(); }
   if (d.blank) { blanks[d.blank] = e.target.value; localStorage.blanks = JSON.stringify(blanks); $('#doc').value = fillDoc(); }
   if (d.filter) sift(d.filter);
+  if ('pastq' in d) { past.q = e.target.value; $('#pastrows').innerHTML = pastRows(); }
   if (e.target.form?.dataset.form === 'addExpense') afterSpend(e.target.form);
   if (e.target.form?.dataset.form === 'changeBudget') afterChange(e.target.form);
 });
@@ -912,7 +943,8 @@ document.addEventListener('change', e => {
   if ('tasks' in d) { taskOf = v; draw(); }
   if (d.map) { const [i, j] = d.map.split('|'), m = up.sheets[i].map; if (v && v !== '메모' && m.includes(v)) m[m.indexOf(v)] = '메모'; m[j] = v; $('#up').innerHTML = upBox(); }
   if (d.who) { who[d.who] = v; $('[data-rows="후원"]').innerHTML = sponsorRows(); sift('후원'); }
-  if ('region' in d) { region = v; $('#caserows').innerHTML = caseRows($('#cases').dataset.names.split('|')); }
+  if (d.pastsel) { past[d.pastsel] = v; $('#pastrows').innerHTML = pastRows(); }
+  if (d.case) { cases.find(c => c.ID === d.case).선택 = on; save('타지역사업', d.case, '선택', on); const b = $(`[data-pastkind="${KINDS[3]}"]`); b.textContent = `${KINDS[3]} ${pastScope().filter(c => c.선택).length}`; }
   if ('docfill' in d && v) { Object.assign(blanks, Object.fromEntries(Object.entries(docData(v)).map(([k, x]) => [k, String(x ?? '')]))); localStorage.blanks = JSON.stringify(blanks); draw(); }
   if (d.tonews && v) { const t = [...S.트렌드, ...Object.values(feeds).flat()].find(x => x.ID === d.tonews), el = e.target; call('addItem', [v, t.제목, t.링크, '', t.마감일], s => { keep(s); stale(); el.outerHTML = toNews(t); }, `이번 호 '${v}'에 넣었습니다.`); }
   if ('resultof' in d) { reportOf = v; draw(); }
