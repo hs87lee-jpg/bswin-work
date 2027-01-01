@@ -62,7 +62,7 @@ details.more>summary{display:inline-flex;align-items:center;gap:4px;min-height:3
 details.rec>summary{display:flex;gap:12px;align-items:center;padding:12px 16px;cursor:pointer;list-style:none}details.rec>summary:hover{background:var(--hover)}.prep{display:flex;align-items:flex-start}.prep>input{margin:16px 0 0 16px;flex:none}.prep>details{flex:1;min-width:0}.plainlink{border:0;background:none;padding:4px 0;cursor:pointer;color:inherit;font-size:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px}details.rec>summary .grow{flex:1;min-width:0}
 .lv{display:flex;gap:12px;align-items:center;padding:12px 0 8px;font-weight:700}.lv .grow{flex:1;min-width:0}.lv small{font-weight:400;color:var(--sub)}.lv .plainlink{color:var(--ink)}.lvbox .lvbox{margin-left:12px;padding-left:12px;border-left:2px solid var(--line)}
 .grid{border-collapse:collapse;font-size:14px;background:#fff}.grid :is(th,td){border:1px solid var(--line);padding:8px 12px;text-align:left;vertical-align:top;white-space:pre-line;min-width:90px}.grid th{background:#f3f5f6}.money{width:100%}.money :is(th,td){white-space:nowrap;vertical-align:middle}.money td,.money thead th+th{text-align:right;font-variant-numeric:tabular-nums}.money tfoot td{font-weight:700;background:#f3f5f6}.same{display:flex;gap:12px;align-items:center;padding:12px 16px;background:#f3f5f6;border-bottom:1px solid var(--line);font-weight:700}.same .grow{flex:1;min-width:0}
-.settle input{width:100%;min-width:92px;min-height:40px;padding:4px 8px;font-size:14px}.settle [inputmode]{text-align:right}.settle td{padding:4px 8px}.settle thead :is(th,th+th){text-align:center}.settle [data-cell=항목]{min-width:130px}.settle .subtotal :is(th,td){background:#f6f7f8;font-weight:700}.settle :is(tbody,tfoot,thead tr:first-child) :is(th,td):last-child{position:sticky;right:0;min-width:0;border-left:1px solid var(--line)}.settle tbody tr:not(.subtotal) td:last-child{background:#fff}#paper{display:none}@media print{@page{size:A4;margin:12mm}body>*{display:none!important}body>#paper{display:block!important}body{background:#fff!important}tr{break-inside:avoid}}
+.settle :is(th,td){min-width:60px}.settle thead :is(th,th+th){white-space:normal;overflow-wrap:normal}.settle input{width:100%;min-width:84px;min-height:40px;padding:4px 8px;font-size:14px}.settle [inputmode]{text-align:right}.settle td{padding:4px 8px}.settle thead :is(th,th+th){text-align:center}.settle [data-cell=항목]{min-width:130px}.settle .subtotal :is(th,td){background:#f6f7f8;font-weight:700}.settle :is(tbody,tfoot,thead tr:first-child) :is(th,td):last-child{position:sticky;right:0;min-width:0;border-left:1px solid var(--line)}.settle tbody tr:not(.subtotal) td:last-child{background:#fff}#paper{display:none}@media print{@page{size:A4;margin:12mm}body>*{display:none!important}body>#paper{display:block!important}body{background:#fff!important}tr{break-inside:avoid}}
 .step{display:flex;gap:12px;padding:8px 0}.step:has(:checked) span{color:var(--sub);text-decoration:line-through}
 .fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;padding:16px}.fields .wide{grid-column:1/-1}.fields .end{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
 label.f{display:block;font-size:14px;font-weight:500}label.f>:is(input,select,textarea){display:block;margin-top:4px;font-size:15px;font-weight:400}
@@ -133,6 +133,7 @@ const out = (u, text) => `<a href="${link(u)}" target="_blank" rel="noopener">${
 const daysTo = d => Math.round((Date.parse(d) - Date.parse(S.today)) / 864e5);
 const left = d => { const n = daysTo(d); return n === 0 ? '오늘' : n > 0 ? `${n}일 남음` : `${-n}일 지남`; };
 const short = d => `${Number(d.slice(5, 7))}.${Number(d.slice(8))}.(${'일월화수목금토'[new Date(`${d}T00:00:00Z`).getUTCDay()]})`;
+const issueName = m => `${Number(m.slice(0, 4))}년 ${Number(m.slice(5))}월호`; // '2027-01'
 const byDue = (a, b) => a.마감일 < b.마감일 ? -1 : 1;
 const open = () => S.업무.filter(t => t.상태 !== '완료').sort(byDue);
 
@@ -141,7 +142,7 @@ let sayTimer;
 function say(text, bad, undo) { clearTimeout(sayTimer); $('#msg').textContent = text; $('#msg').className = bad ? 'bad' : ''; if (undo) $('#msg').insertAdjacentHTML('beforeend', btn('undo', '되돌리기', false, `data-id="${h(undo)}"`)); if (text && !text.endsWith('중입니다.')) sayTimer = setTimeout(() => say(''), bad || undo ? 9000 : 2500); }
 async function post(body) {
   let q;
-  try { q = await (await fetch(API_URL, { method: 'POST', body: JSON.stringify(body) })).json(); } catch (e) { throw new Error('서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.'); }
+  try { q = await (await fetch(API_URL, { method: 'POST', body: JSON.stringify(body) })).json(); } catch (e) { throw Object.assign(new Error('서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.'), { net: true }); }
   if (q.login) signOut(); else if (q.token) localStorage.token = q.token;
   if (q.error) throw new Error(q.error);
   return q.ok;
@@ -151,7 +152,7 @@ function keep(s) { S = s; try { localStorage.state = JSON.stringify(s); } catch 
 
 let busy = false;
 async function call(fn, args, done, text) {
-  if (busy) return;
+  if (busy) return say('앞의 일을 처리하고 있습니다. 끝나면 다시 눌러 주세요.');
   busy = true; document.querySelectorAll('main .btn').forEach(b => { b.disabled = true; }); say('처리하는 중입니다.');
   try { await queue; const r = await api(fn, ...args); say(text || ''); done(r); } catch (e) { say(e.message, true); }
   busy = false; document.querySelectorAll('main .btn').forEach(b => { b.disabled = false; });
@@ -183,14 +184,21 @@ let queue = Promise.resolve();
 const save = (...args) => later('saveField', ...args);
 function later(...args) {
   pending++; say('저장하는 중입니다.');
-  queue = queue.then(() => api(...args)).then(() => { if (!--pending) { say('저장했습니다.'); keep(S); } }, async e => {
+  const again = e => { if (!e.net || args[0] === 'addRecord') throw e; return new Promise(ok => setTimeout(ok, 2000)).then(() => api(...args)); }; // 고친 값은 두 번 보내도 같으므로 연결이 잠깐 끊기면 한 번 더 보낸다.
+  queue = queue.then(() => api(...args).catch(again)).then(() => { if (!--pending) { say('저장했습니다.'); keep(S); } }, async e => {
     pending--; say(`저장하지 못했습니다. ${e.message}`, true);
     if (localStorage.token) try { update(await api('getState')); } catch (x) { /* 위의 안내를 그대로 둔다. */ }
   });
 }
 // 예산액을 고치면 서버가 이력을 적는다. 펼쳐 둔 항목은 그대로 두고 이력과 합계만 다시 받는다.
 function reread() { queue = queue.then(() => api('getState')).then(s => { if (!pending) { keep(s); live(); } }, e => say(e.message, true)); }
+// 앱을 며칠씩 켜 두어도 새로 배포한 화면으로 바뀌게 한다. 다음에 메뉴를 옮길 때 새로 연다.
+let newer = '';
+async function checkNewer() {
+  try { const at = (await fetch(location.pathname, { method: 'HEAD', cache: 'no-cache' })).headers.get('last-modified'); if (at && Date.parse(at) > Date.parse(document.lastModified) + 1000 && sessionStorage.opened !== at) newer = at; } catch (e) { /* 다음에 다시 확인한다. */ }
+}
 async function refresh() {
+  checkNewer();
   try {
     const s = await api('getState');
     if (pending) return queue.then(refresh);
@@ -198,7 +206,7 @@ async function refresh() {
     const same = S && JSON.stringify(s) === localStorage.state, typing = [...$('#main').querySelectorAll('input,textarea')].some(e => e === document.activeElement || ((e.form || e.id === 'report') && e.type !== 'hidden' && e.value !== e.defaultValue));
     keep(s);
     if (same) return; // 바뀐 것이 없으면 펼쳐 둔 목록을 그대로 둔다.
-    if (typing) menu(); else draw();
+    if (typing) menu(); else if ($('#main li details[open], #main .rec[open]')) live(); else draw(); // 펼쳐 보던 항목은 닫지 않는다.
   } catch (e) { say(e.message, true); if (!S && localStorage.token) $('#main').innerHTML = `<div class="glass empty">자료를 불러오지 못했습니다. <button class="btn" data-act="reload">다시 불러오기</button></div>`; }
 }
 
@@ -541,7 +549,7 @@ const editItem = n => { const at = k => `aria-label="${k}" data-save="뉴스레�
 const toNews = t => view === '홈' ? '' : S.뉴스레터.some(n => n.링크 === t.링크 && n.코너 !== S.story) ? '<span class="tag ok">이번 호에 있음</span>' : `<select data-tonews="${h(t.ID)}" aria-label="${h(t.제목)} 사-적인 뉴스에 넣기" style="width:auto;max-width:150px"><option value="">뉴스에 넣기</option>${options(S.corners)}</select>`;
 const writeBox = (id, name, long) => `<label class="f wide">${name}${long ? `<textarea data-save="설정|${id}|값">${h(S.settings[id])}</textarea>` : `<input data-save="설정|${id}|값" value="${h(S.settings[id])}">`}</label>`;
 const result = story => `<div id="result">${issue && Boolean(issue.story) === story ? part('점검 결과', `<div class="glass pad">${issue.warnings.length ? `<ul style="padding-left:20px;list-style:disc">${issue.warnings.map(w => `<li>${h(w)}</li>`).join('')}</ul>` : '고칠 내용이 없습니다.'}</div><div class="tools" style="margin:12px 0">${btn('copyRich', '원고 복사(서식 포함)', true)}${btn('copyHtml', 'HTML 복사')}${btn('copySubject', '메일 제목 복사')}${btn('copyPrompt', '챗GPT 요청문 복사')}</div><iframe class="view" title="원고 미리보기" sandbox="allow-popups" srcdoc="${h('<base target="_blank">' + issue.html)}"></iframe>`) : ''}</div>`;
-const finishBox = (act, month) => part('발행 마무리', `<div class="glass pad"><p class="sub" style="margin-bottom:12px">스티비에서 발송한 뒤 눌러 주세요. 목표 실적이 1회 올라가고 다음 호로 넘어갑니다.</p>${btn(act, `${h(month)}월호 발행 완료`)}</div>`);
+const finishBox = (act, month) => part('발행 마무리', `<div class="glass pad"><p class="sub" style="margin-bottom:12px">스티비에서 발송한 뒤 눌러 주세요. 목표 실적이 1회 올라가고 다음 호로 넘어갑니다.</p>${btn(act, `${h(issueName(month))} 발행 완료`)}</div>`);
 const postRow = t => `<div class="row" style="flex-wrap:wrap"><input type="checkbox" aria-label="${h(t.제목)} 담기" data-keep="${h(t.ID)}" ${t.선택 ? 'checked' : ''}><div class="grow" style="min-width:200px"><div class="ttl">${out(t.링크, h(t.제목))}</div><div class="sub">${h(t.출처)} · ${t.작성일 ? h(t.작성일) : `${h(t.확인일)} 확인`}${t.마감일 ? (t.마감일 < S.today ? ' · 접수 마감' : ` · <strong>${short(t.마감일)} 마감</strong>`) : ''}${t.확인일 === S.today ? ' · <strong>새 글</strong>' : ''}</div></div>${toNews(t)}</div>`;
 // 구글이 읽지 못하는 게시판은 이 브라우저에서 연 화면을 즐겨찾기 단추로 담는다.
 const grabber = () => { const A = location.origin, home = `${A}${location.pathname}`; return `javascript:(()=>{const w=open('${home}?t='+Date.now()+'#'+encodeURIComponent('복지 소식'),'bswin');if(!w)return alert('팝업을 허용한 뒤 다시 눌러 주세요.');const f=e=>{if(e.origin!=='${A}'||e.data!=='bswin-ready')return;removeEventListener('message',f);w.postMessage({bswin:location.href,html:document.body.outerHTML},'${A}')};addEventListener('message',f)})()`; };
@@ -578,7 +586,7 @@ const kpi = (to, name, text, note) => `<a class="kpi glass" href="#${to}"><span>
 const film = () => S.후원.filter(p => p.사업 === '051영화제');
 const kpis = () => {
   const l = open(), late = l.filter(t => t.마감일 < S.today).length, week = l.filter(t => t.마감일 >= S.today && daysTo(t.마감일) <= 7).length, short_ = Math.max(0, S.fundGoal - sum(film(), '약정액'));
-  return kpi('할 일', '7일 안에 할 일', `${week}건`, late ? `<b class="late">기한 지난 일 ${late}건</b>` : '밀린 일 없음') + kpi('예산과 목표', '남은 예산', over(rest(S.예산)), `${rate(sum(S.예산, '지출'), sum(S.예산, '예산액'))} 집행${sum(S.예산, '예정') ? ` · 예정 ${won(sum(S.예산, '예정'))}` : ''}`) + kpi('후원', '영화제 후원 부족액', won(short_), `목표 ${won(S.fundGoal)}`) + kpi('연차', '남은 연차', S.연차?.renew ? `${S.연차.left}개` : '입력 전', S.연차?.renew ? S.연차.ask?.length ? `<b class="late">확인할 일정 ${S.연차.ask.length}건</b>` : `${S.연차.renew.replace(/-/g, '.')} 갱신` : '갱신일과 총 개수를 넣어 주세요');
+  return kpi('할 일', '7일 안에 할 일', `${week}건`, late ? `<b class="late">기한 지난 일 ${late}건</b>` : '밀린 일 없음') + kpi('예산과 목표', '남은 예산', over(rest(S.예산)), `${rate(sum(S.예산, '지출'), sum(S.예산, '예산액'))} 집행${sum(S.예산, '예정') ? ` · 계획 ${won(sum(S.예산, '예정'))}` : ''}`) + kpi('후원', '영화제 후원 부족액', won(short_), `목표 ${won(S.fundGoal)}`) + kpi('연차', '남은 연차', S.연차?.renew ? `${S.연차.left}개` : '입력 전', S.연차?.renew ? S.연차.ask?.length ? `<b class="late">확인할 일정 ${S.연차.ask.length}건</b>` : `${S.연차.renew.replace(/-/g, '.')} 갱신` : '갱신일과 총 개수를 넣어 주세요');
 };
 
 let day = '';
@@ -586,6 +594,8 @@ const move = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0
 const diary = d => S.기록.일지.filter(r => r.날짜 === d && r.내용);
 const diaryText = d => { const l = diary(d), p = (t, f) => { const x = l.filter(f); return x.length ? `\n[${t}]\n${x.map(r => `- ${r.내용}`).join('\n')}\n` : ''; }; return `${d} 업무일지\n${p('한 일', r => r.구분 !== '특이사항' && r.상태 === '완료')}${p('남은 일', r => r.구분 !== '특이사항' && r.상태 !== '완료')}${p('특이사항', r => r.구분 === '특이사항')}`; };
 const diaryAdd = (kind, name, hint, d = day) => `<form class="row" data-form="addRecord" data-tab="일지"><input type="hidden" name="0" value="${d}"><input type="hidden" name="1" value="${kind}"><input name="2" aria-label="${name}" placeholder="${hint}" required autocomplete="off"><input type="hidden" name="3" value="할 일"><button class="btn main">추가</button></form>`;
+// 일지는 화면에 먼저 넣고 뒤에서 저장해, 여러 줄을 기다리지 않고 이어 적는다.
+function addDiary(d, kind, text) { const id = crypto.randomUUID().slice(0, 8), v = [d, kind, text, '할 일']; S.기록.일지.push({ ID: id, 날짜: d, 구분: kind, 내용: text, 상태: '할 일' }); later('addRecord', '일지', v, id); draw(); }
 const sameTask = r => open().find(t => t.업무 === r.내용); // 일지와 할 일에 같은 일이 있으면 한곳에서 함께 끝낸다.
 const diaryRow = r => `<div class="row" style="align-items:center;flex-wrap:wrap">${r.구분 === '특이사항' ? '' : `<input type="checkbox" aria-label="${h(r.내용)} 완료" data-did="${h(r.ID)}" ${r.상태 === '완료' ? 'checked' : ''}>`}<textarea rows="1" class="plain ttl" aria-label="일지 내용" data-save="일지|${h(r.ID)}|내용">${h(r.내용)}</textarea><span data-live="o${h(r.ID)}">${r.상태 === '완료' && sameTask(r) ? btn('doneToo', '할 일도 끝내기', false, `data-id="${h(sameTask(r).ID)}"`) : ''}</span>${btn('remove', '지우기', false, `data-tab="일지" data-id="${h(r.ID)}" aria-label="${h(r.내용)} 지우기"`)}</div>`;
 const openRates = () => { // 종류마다 최근 3호의 평균과 바로 앞 호와의 차이를 보여 준다.
@@ -818,13 +828,13 @@ const VIEWS = {
   },
   '사-적인 뉴스'() {
     const s = S.settings, items = S.뉴스레터.filter(n => n.코너 !== S.story);
-    return page(`사-적인 뉴스 ${h(s.발행월)}월호 · vol. ${S.volume}`, `${h(s.지난발행일)} 이후 홈페이지에 올라온 글을 매일 아침 모읍니다. 공모와 자원연계는 이 달에 신청할 수 있는 것을 부산사회공헌정보센터에서도 찾아 마감일 순으로 넣습니다. 실을 글을 고르고 원고를 만드세요.`, `<section class="adds" id="additem">${adding('찾은 글 직접 추가', `<form class="fields" style="padding:12px 0 0" data-form="addItem"><label class="f">코너<select name="a" required><option value="">고르기</option>${options(S.corners)}</select></label><label class="f">제목<input name="b" placeholder="[기관명] 제목" required></label><label class="f">링크(없으면 비움)<input name="c" type="url" placeholder="https://"></label><label class="f wide">제목 아래에 넣을 내용(선택)<textarea name="d"></textarea></label><div class="end"><button class="btn main">추가</button></div></form>`)}</section>${S.corners.map(c => { const l = items.filter(n => n.코너 === c).sort(byOrder); const see = c === '자원연계·공모' ? `<p class="sub" style="margin:12px 0 0">복지넷과 사회공헌센터 공모는 <a href="#복지 소식">복지 소식</a> 화면의 <strong>내 컴퓨터에서 담는 게시판</strong>으로 넣습니다. ${out('https://proposal.chest.or.kr', '사랑의열매 배분신청')}은 직접 보고 위의 <strong>찾은 글 직접 추가</strong>에 넣어 주세요.</p>` : ''; return part(h(c), list(l.map(itemRow), '이번 호에 넣은 글이 없습니다.') + see, `<span class="tag" data-live="c${h(c)}">${l.filter(n => n.선택).length}/${l.length}건 선택</span>${btn('addTo', '글 추가', false, `data-corner="${h(c)}"`)}`); }).join('') || '<p class="glass empty" style="margin-bottom:32px">아직 모은 글이 없습니다. 위의 단추를 눌러 주세요.</p>'}
+    return page(`사-적인 뉴스 ${h(issueName(s.발행월))} · vol. ${S.volume}`, `${h(s.지난발행일)} 이후 홈페이지에 올라온 글을 매일 아침 모읍니다. 공모와 자원연계는 이 달에 신청할 수 있는 것을 부산사회공헌정보센터에서도 찾아 마감일 순으로 넣습니다. 실을 글을 고르고 원고를 만드세요.`, `<section class="adds" id="additem">${adding('찾은 글 직접 추가', `<form class="fields" style="padding:12px 0 0" data-form="addItem"><label class="f">코너<select name="a" required><option value="">고르기</option>${options(S.corners)}</select></label><label class="f">제목<input name="b" placeholder="[기관명] 제목" required></label><label class="f">링크(없으면 비움)<input name="c" type="url" placeholder="https://"></label><label class="f wide">제목 아래에 넣을 내용(선택)<textarea name="d"></textarea></label><div class="end"><button class="btn main">추가</button></div></form>`)}</section>${S.corners.map(c => { const l = items.filter(n => n.코너 === c).sort(byOrder); const see = c === '자원연계·공모' ? `<p class="sub" style="margin:12px 0 0">복지넷과 사회공헌센터 공모는 <a href="#복지 소식">복지 소식</a> 화면의 <strong>내 컴퓨터에서 담는 게시판</strong>으로 넣습니다. ${out('https://proposal.chest.or.kr', '사랑의열매 배분신청')}은 직접 보고 위의 <strong>찾은 글 직접 추가</strong>에 넣어 주세요.</p>` : ''; return part(h(c), list(l.map(itemRow), '이번 호에 넣은 글이 없습니다.') + see, `<span class="tag" data-live="c${h(c)}">${l.filter(n => n.선택).length}/${l.length}건 선택</span>${btn('addTo', '글 추가', false, `data-corner="${h(c)}"`)}`); }).join('') || '<p class="glass empty" style="margin-bottom:32px">아직 모은 글이 없습니다. 위의 단추를 눌러 주세요.</p>'}
       ${part('직접 쓰는 글', `<div class="glass fields">${writeBox('제목', '메일 제목')}${writeBox('인사말', '인사말', 1)}${writeBox('인물소개', '인물 소개(선택)', 1)}</div>`)}
       <div class="tools" style="margin-bottom:32px">${btn('build', '원고 만들기', true)}</div>${result(false)}${finishBox('finish', s.발행월)}${refs('뉴스레터')}`, btn('collect', '지금 글 모으기') + btn('build', '원고 만들기', true));
   },
   '협의회 이야기'() {
     const s = S.settings, l = S.뉴스레터.filter(n => n.코너 === S.story).sort(byOrder);
-    return page(`협의회 이야기 ${h(s.이야기발행월)}월호 · Vol. ${S.storyVolume}`, `협의회의 지난달 활동을 알리는 두 번째 뉴스레터입니다. ${h(s.이야기지난발행일)} 이후 활동사진 게시판의 글을 모읍니다.`, `<section class="adds">${adding('활동 직접 추가', `<form class="fields" style="padding:12px 0 0" data-form="addItem"><input type="hidden" name="a" value="${h(S.story)}"><label class="f">활동 이름<input name="b" required></label><label class="f">링크<input name="c" type="url" placeholder="https://" required></label><div class="end"><button class="btn">추가</button></div></form>`)}</section>${part('지난달 활동', list(l.map(itemRow), '아직 모은 활동이 없습니다. 위의 단추를 눌러 주세요.'), `<span class="tag" data-live="story">${l.filter(n => n.선택).length}/${l.length}건 선택</span>`)}
+    return page(`협의회 이야기 ${h(issueName(s.이야기발행월))} · Vol. ${S.storyVolume}`, `협의회의 지난달 활동을 알리는 두 번째 뉴스레터입니다. ${h(s.이야기지난발행일)} 이후 활동사진 게시판의 글을 모읍니다.`, `<section class="adds">${adding('활동 직접 추가', `<form class="fields" style="padding:12px 0 0" data-form="addItem"><input type="hidden" name="a" value="${h(S.story)}"><label class="f">활동 이름<input name="b" required></label><label class="f">링크<input name="c" type="url" placeholder="https://" required></label><div class="end"><button class="btn">추가</button></div></form>`)}</section>${part('지난달 활동', list(l.map(itemRow), '아직 모은 활동이 없습니다. 위의 단추를 눌러 주세요.'), `<span class="tag" data-live="story">${l.filter(n => n.선택).length}/${l.length}건 선택</span>`)}
       ${part('직접 쓰는 글', `<div class="glass fields">${writeBox('이야기인사말', '인사말(비우면 늘 쓰던 인사말이 들어갑니다)', 1)}</div>`)}
       <div class="tools" style="margin-bottom:32px">${btn('buildStory', '원고 만들기', true)}</div>${result(true)}${finishBox('finishStory', s.이야기발행월)}`, btn('collect', '지금 글 모으기') + btn('buildStory', '원고 만들기', true));
   },
@@ -898,13 +908,14 @@ ${(REF[prep] || []).map(refs).join('')}${!mine.length && !money.length ? btn('re
       <div class="doc"><div class="glass fields">${docPick(names)}${names.map(n => `<label class="f wide">${h(n)}<input data-blank="${h(n)}" value="${h(blanks[n])}"></label>`).join('')}</div><div><textarea class="glass out" id="doc" readonly aria-label="완성한 글">${h(fillDoc())}</textarea><div class="tools" style="margin-top:12px">${btn('copyDoc', '글 복사', true)}${btn('copyDocPrompt', '챗GPT 요청문 복사')}${btn('clearDoc', '빈칸 비우기')}</div></div></div>`);
   },
   '월별 실적'() {
+    const paper = (name, text) => { const was = drafts[reportKey()]; return `${was ? `<div class="glass pad tools" style="margin-bottom:12px;align-items:center"><span style="flex:1 1 240px">직접 고친 글입니다. 그 뒤에 적은 기록은 들어 있지 않습니다.</span>${btn('newReport', '기록으로 다시 만들기')}</div>` : ''}<textarea class="glass" id="report" aria-label="${name}" style="min-height:600px;padding:24px">${h(was || text)}</textarea>`; };
     reportMonth = reportMonth || S.today.slice(0, 7);
     const old = reportMonth < move(S.today, -120).slice(0, 7);
     const kind = reportOf ? '사업 결과' : reportWeek ? '주간' : '월별', kinds = `<div class="chips" style="margin-bottom:16px">${['월별', '주간', '사업 결과'].map(k => `<button type="button" data-kind="${k}" aria-pressed="${k === kind}">${k}</button>`).join('')}</div>`;
     if (reportOf && !S.사업목록.includes(reportOf)) reportOf = S.사업목록[0];
-    if (reportOf) return page('사업 결과보고서', '사업계획, 목표, 교육·영화제 기록, 예산, 결과 메모를 모아 만듭니다. 비어 있는 곳은 [작성]으로 나옵니다.', `${kinds}<div class="tools" style="margin-bottom:20px;align-items:center"><select data-resultof aria-label="보고할 사업" style="flex:0 1 240px">${options(S.사업목록, reportOf)}</select>${btn('copyReport', '글 복사', true)}</div><textarea class="glass" id="report" aria-label="사업 결과보고서" style="min-height:640px;padding:24px">${h(resultText(reportOf))}</textarea>${S.기록.교육.some(x => !x.사업) ? '<p class="sub" style="padding:8px 0">교육 실적은 교육 화면의 사업 칸을 고른 교육만 들어갑니다.</p>' : ''}<section class="adds" style="margin-top:16px">${adding('잘된 점, 문제, 내년 제안 적기', `<form class="fields" style="padding:12px 0 0" data-form="addRecord" data-tab="결과메모">${S.기록양식.결과메모.map((c, i) => field(c, `name="${i}" ${i ? '' : 'required'}`, { 사업: reportOf, 날짜: S.today }[c[0]])).join('')}<div class="end"><button class="btn main">추가</button></div></form>`)}</section>`);
-    if (reportWeek) return page('주간 업무 보고', '고른 날이 든 주의 월요일부터 일요일까지를 모읍니다. 마친 일은 마감일을 기준으로 넣으니 보내기 전에 고쳐 주세요.', `${kinds}<div class="tools" style="margin-bottom:20px;align-items:center"><input type="date" data-weekday aria-label="보고할 주" value="${reportWeek}" style="flex:0 1 190px">${btn('copyReport', '글 복사', true)}</div><textarea class="glass" id="report" aria-label="주간 업무 보고" style="min-height:560px;padding:24px">${h(weekText(reportWeek))}</textarea>`);
-    return page('월별 실적 보고서', '그달에 적어 둔 업무, 교육, 뉴스레터, 후원, 지출로 보고서를 만듭니다. 만든 글은 여기서 고쳐 복사하세요.', `${kinds}<div class="tools" style="margin-bottom:20px;align-items:center"><input type="month" data-report aria-label="보고할 달" value="${reportMonth}" max="${S.today.slice(0, 7)}" style="flex:0 1 190px">${btn('copyReport', '글 복사', true)}${btn('copyReportPrompt', '챗GPT 요청문 복사')}</div>${old ? '<p class="glass pad" style="margin-bottom:12px">업무일지는 최근 넉 달 것만 들어갑니다. 더 오래된 일지는 업무 시트에서 확인해 주세요.</p>' : ''}<textarea class="glass" id="report" aria-label="월별 실적 보고서" style="min-height:640px;padding:24px">${h(monthText(reportMonth))}</textarea><p class="sub" style="padding:8px 0">업무는 마감일이 그달인 것을 넣습니다. 후원은 그달에 마지막으로 연락하거나 금액을 고친 곳이 나옵니다.</p>`);
+    if (reportOf) return page('사업 결과보고서', '사업계획, 목표, 교육·영화제 기록, 예산, 결과 메모를 모아 만듭니다. 비어 있는 곳은 [작성]으로 나옵니다.', `${kinds}<div class="tools" style="margin-bottom:20px;align-items:center"><select data-resultof aria-label="보고할 사업" style="flex:0 1 240px">${options(S.사업목록, reportOf)}</select>${btn('copyReport', '글 복사', true)}</div>${paper('사업 결과보고서', resultText(reportOf))}${S.기록.교육.some(x => !x.사업) ? '<p class="sub" style="padding:8px 0">교육 실적은 교육 화면의 사업 칸을 고른 교육만 들어갑니다.</p>' : ''}<section class="adds" style="margin-top:16px">${adding('잘된 점, 문제, 내년 제안 적기', `<form class="fields" style="padding:12px 0 0" data-form="addRecord" data-tab="결과메모">${S.기록양식.결과메모.map((c, i) => field(c, `name="${i}" ${i ? '' : 'required'}`, { 사업: reportOf, 날짜: S.today }[c[0]])).join('')}<div class="end"><button class="btn main">추가</button></div></form>`)}</section>`);
+    if (reportWeek) return page('주간 업무 보고', '고른 날이 든 주의 월요일부터 일요일까지를 모읍니다. 마친 일은 마감일을 기준으로 넣으니 보내기 전에 고쳐 주세요.', `${kinds}<div class="tools" style="margin-bottom:20px;align-items:center"><input type="date" data-weekday aria-label="보고할 주" value="${reportWeek}" style="flex:0 1 190px">${btn('copyReport', '글 복사', true)}</div>${paper('주간 업무 보고', weekText(reportWeek))}`);
+    return page('월별 실적 보고서', '그달에 적어 둔 업무, 교육, 뉴스레터, 후원, 지출로 보고서를 만듭니다. 만든 글은 여기서 고쳐 복사하세요.', `${kinds}<div class="tools" style="margin-bottom:20px;align-items:center"><input type="month" data-report aria-label="보고할 달" value="${reportMonth}" max="${S.today.slice(0, 7)}" style="flex:0 1 190px">${btn('copyReport', '글 복사', true)}${btn('copyReportPrompt', '챗GPT 요청문 복사')}</div>${old ? '<p class="glass pad" style="margin-bottom:12px">업무일지는 최근 넉 달 것만 들어갑니다. 더 오래된 일지는 업무 시트에서 확인해 주세요.</p>' : ''}${paper('월별 실적 보고서', monthText(reportMonth))}<p class="sub" style="padding:8px 0">업무는 마감일이 그달인 것을 넣습니다. 후원은 그달에 마지막으로 연락하거나 금액을 고친 곳이 나옵니다.</p>`);
   },
   아카이브: () => page('아카이브', '자료마다 보관 위치, 공개 여부, 게재 동의를 적어 둡니다.', records('아카이브', '자료 목록', '등록한 자료가 없습니다.') + areaTasks('아카이브') + refs('아카이브')),
   홍보물: () => page('홍보물 재고', '남은 수량이 기준 수량 이하가 되면 월요일 메일로 알립니다.', `${S.기록.홍보물.length ? `<section class="adds">${adding('쓰거나 더 만든 수량 적기', `<form class="fields" style="padding:12px 0 0" data-form="useStock"><label class="f">홍보물<select name="a" required><option value="">고르기</option>${S.기록.홍보물.map(p => `<option value="${h(p.ID)}">${h(p.이름)} (${Number(p.남은수량 || 0)}개 남음)</option>`).join('')}</select></label><label class="f">구분<select name="b"><option value="사용">사용</option><option value="추가">추가(더 만듦)</option></select></label><label class="f">수량<input name="c" inputmode="numeric" required></label><label class="f">행사나 쓴 곳<input name="d"></label><label class="f">날짜<input name="e" type="date" value="${S.today}" required></label><div class="end"><button class="btn main">적기</button></div></form>`, true)}</section>` : ''}${records('홍보물', '홍보물', '등록한 홍보물이 없습니다.')}${S.홍보물사용.length ? part('사용 기록', list([...S.홍보물사용].reverse().sort((a, b) => a.날짜 < b.날짜 ? 1 : a.날짜 > b.날짜 ? -1 : 0).map(u => `<div class="row"><div class="grow"><div class="ttl">${h(S.기록.홍보물.find(p => p.ID === String(u.홍보물ID))?.이름 || '지운 홍보물')}</div><div class="sub">${h([u.날짜, u.쓴곳].filter(Boolean).join(' · '))}</div></div><span class="due">${u.구분 === '추가' ? '+' : '-'}${Number(u.수량).toLocaleString()}개</span>${btn('remove', '지우기', false, `data-tab="홍보물사용" data-id="${h(u.ID)}"`)}</div>`), '')) : ''}`),
@@ -943,10 +954,10 @@ ${(REF[prep] || []).map(refs).join('')}${!mine.length && !money.length ? btn('re
     syncLeave();
     const L = S.연차 || { setup: true, start: '', used: 0, planned: 0, events: [], typed: '' }, s = S.settings, who = h(S.연차설정.이름), span = e => e.start === e.end ? short(e.start) : `${short(e.start)}~${short(e.end)}`;
     const on = gToken() || S.캘린더연결?.됨; if (!on || leaveError) gis().catch(() => {});
-    const link = `<section class="glass pad"><strong>불러온 일정에서 연차 찾기</strong><p class="sub" style="margin:4px 0 12px">${leaveError ? `<span class="late">읽지 못했습니다. ${h(leaveError)}</span>` : on ? L.at ? `${h(S.캘린더연결?.계정 ? `${S.캘린더연결.계정} 계정` : '연결한 계정')}의 캘린더에서 '${who}' 연차를 찾아 계산했습니다. ${h(L.at.slice(5))} 확인` : `'${who}' 일정을 읽는 중입니다.` : L.at ? `${h(L.at.slice(5))}에 확인한 일정으로 계산했습니다. 다시 연결하면 새로 읽습니다.` : `연결하면 '${who}' 연차를 찾아 계산합니다.`}</p><div class="tools">${on ? btn('leave', '다시 읽기') : btn('connect', '구글 캘린더 연결', true)}${!on || leaveError ? btn('connectOther', '다른 계정으로 연결') : ''}</div></section>`;
+    const link = `<section class="glass pad"><strong>불러온 일정에서 연차 찾기</strong><p class="sub" style="margin:4px 0 12px">${leaveError ? `<span class="late">읽지 못했습니다. ${h(leaveError)}</span>` : on ? L.at ? `${h(S.캘린더연결?.계정 ? `${S.캘린더연결.계정} 계정` : '연결한 계정')}의 캘린더에서 '${who}' 연차를 찾아 계산했습니다. ${h(L.at.slice(5))} 확인${L.timed ? '' : ' · 일정의 시간은 아직 읽지 않았습니다'}` : `'${who}' 일정을 읽는 중입니다.` : L.at ? `${h(L.at.slice(5))}에 확인한 일정으로 계산했습니다. 다시 연결하면 새로 읽습니다.` : `연결하면 '${who}' 연차를 찾아 계산합니다.`}</p><div class="tools">${on ? btn('leave', '다시 읽기') : btn('connect', '구글 캘린더 연결', true)}${!on || leaveError ? btn('connectOther', '다른 계정으로 연결') : ''}</div></section>`;
     const form = part('연차 설정', `<form class="glass fields" data-form="saveLeave"><label class="f">연차 갱신일<input name="a" type="date" value="${h(String(s.연차기준일 || '').slice(0, 10))}" required></label><label class="f">총 연차 개수<input name="b" inputmode="decimal" value="${h(s.연차총개수)}" required></label><label class="f">오늘까지 사용한 개수<input name="c" inputmode="decimal" value="${h(L.typed)}" placeholder="비우면 캘린더로만 계산"></label><label class="f">캘린더에 적힌 이름<input name="e" value="${h(S.연차설정.이름)}" ></label><div class="end"><button class="btn main">저장</button></div></form>`), years = [...new Set(L.events.map(e => e.date.slice(0, 4)))].map(y => `${y}년 ${Math.round(sum(L.events.filter(e => e.date.startsWith(y)), 'days') * 1000) / 1000}개`);
     const kind = n => ({ 1: '연차', 0.5: '반차', 0.25: '반반차' })[n] || '시간차', kinds = l => ['연차', '반차', '반반차', '시간차'].map(k => [k, l.filter(e => kind(e.days) === k).length]).filter(x => x[1]).map(([k, n]) => `${k} ${n}번`).join(' · ');
-    const dayRow = e => `<div class="row"><div class="grow"><div class="ttl">${h(e.title)}</div><div class="sub">${kind(e.days)}${e.time ? ` · ${h(e.time)}` : ''}</div></div><span class="due">${short(e.date)}<small>${e.date.slice(0, 4)}년 ${e.days}개</small></span></div>`;
+    const dayRow = e => `<div class="row"><div class="grow"><div class="ttl">${h(e.title)}</div><div class="sub">${kind(e.days)}${e.time ? ` · ${h(e.time)}` : L.timed ? ' · 종일 일정' : ''}</div></div><span class="due">${short(e.date)}<small>${e.date.slice(0, 4)}년 ${e.days}개</small></span></div>`;
     const askRow = e => `<div class="row" style="flex-wrap:wrap"><div class="grow" style="min-width:200px"><div class="ttl">${h(e.title)}</div><div class="sub">${span(e)}${e.time ? ` ${e.time}` : ''}${e.from ? ` · ${h(e.from)} 캘린더` : ''}</div></div><div class="tools">${[[1, '연차 1개'], [0.5, '반차 0.5개'], [0.25, '반반차 0.25개'], ...(e.other ? [] : [[0, '내 연차 아님']])].map(([v, t]) => btn('pickLeave', t, v && v === e.guess, `data-key="${h(e.key)}" data-v="${v}"`)).join('')}</div></div>`;
     const top = L.setup ? L.at ? `<section class="glass pad"><strong style="font-size:20px">찾은 연차 ${years.join(' · ') || '0개'}</strong><p class="sub" style="margin-top:4px">${L.planned ? `아직 지나지 않은 연차 ${L.planned}개가 들어 있습니다. ` : ''}아래에 갱신일과 총 연차를 넣으면 남은 개수를 계산합니다.</p>${L.error ? `<p class="late" style="margin-top:12px">${h(L.error)}</p>` : ''}</section>` : '' : `<section class="glass pad"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;margin-bottom:12px"><strong style="font-size:20px">남은 연차 ${L.left}개</strong><span class="sub">총 ${L.total}개 · 사용 ${L.used}개 · 예정 ${L.planned}개 · ${h(L.renew)} 갱신(${left(L.renew)})</span></div>${meter('사용하거나 예정한 연차', L.used + L.planned, L.total, true)}${L.error ? `<p class="late" style="margin-top:12px">${h(L.error)}</p>` : ''}</section>`;
     return page('연차', L.setup ? '캘린더에서 지난해와 올해의 연차를 찾습니다. 갱신일과 총 연차를 넣으면 남은 개수까지 계산합니다.' : `${h(L.start)}부터 ${h(L.end)}까지의 연차입니다.`, `${top}${link}${L.setup ? form : ''}${L.ask?.length ? part('확인이 필요한 일정', list(L.ask.map(askRow), '') + `<p class="sub" style="padding:8px 0">여러 사람이 적혀 있거나, 다른 팀 캘린더에 있거나, 적힌 시간으로 반차인지 반반차인지 알 수 없는 일정입니다. 고르기 전에는 계산에 넣지 않습니다. 여러 날 일정은 하루마다 고른 개수로 셉니다.</p>`, `<span class="tag">${L.ask.length}건</span>`) : ''}${part('계산에 넣은 일정', list([...L.events].reverse().map(dayRow), `일정 이름에 '${who}'와 연차, 반차, 반반차, 시간차가 함께 적힌 날을 셉니다. 아직 없습니다.`), L.events.length ? `<span class="sub">${kinds(L.events)}</span>` : '')}${L.past?.length ? `<section class="glass pad">${more(`이번 계산에 넣지 않은 지난 연차 ${Math.round(sum(L.past, 'days') * 1000) / 1000}개`, `<p class="sub" style="margin:4px 0 8px">${kinds(L.past)}</p>${list([...L.past].reverse().map(dayRow), '')}`)}</section>` : ''}${L.other?.length ? `<section class="glass pad">${more(`연차에서 빼지 않은 휴가 ${L.other.length}건`, `<p class="sub" style="margin:4px 0 8px">병가, 대체휴무, 돌봄휴가처럼 연차와 따로 쓰는 휴가와 주말·공휴일에 적힌 일정입니다. 연차에서 빼야 하는 날이면 개수를 골라 주세요.</p>${list([...L.other].reverse().sort((a, b) => b.start.localeCompare(a.start)).map(askRow), '')}`)}</section>` : ''}${L.picked?.length ? more(`직접 확인한 일정 ${L.picked.length}건`, list(L.picked.map(e => `<div class="row"><div class="grow"><div class="ttl">${h(e.title)}</div><div class="sub">${span(e)} · ${e.pick ? `하루 ${e.pick}개로 셈` : '내 연차 아님'}</div></div>${btn('pickLeave', '되돌리기', false, `data-key="${h(e.key)}" data-v=""`)}</div>`), '')) : ''}${L.setup ? '' : form}`);
@@ -974,6 +985,7 @@ function docPick(names) {
 
 // ---------- 월별 실적 ----------
 let settleOf = '', reportMonth = '', reportWeek = '', reportOf = '';
+const reportKey = () => `report|${reportOf || reportWeek || reportMonth}`;
 function weekText(d) {
   const from = move(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7)), to = move(from, 6), G = S.기록, on = (x, n = 0) => x && x >= move(from, n) && x <= move(to, n);
   const block = (title, l) => `\n${title}\n${l.map(x => `  - ${x}`).join('\n') || '  - 해당 없음'}\n`, todo = [...S.업무.map(t => ({ ...t, 이름: t.업무 })), ...G.준비.map(r => ({ ...r, 이름: r.항목 }))].filter(t => t.마감일).sort((a, b) => a.마감일 < b.마감일 ? -1 : 1);
@@ -985,7 +997,7 @@ function monthText(m) {
   const block = (title, l) => `\n${title}\n${l.map(x => `  - ${x}`).join('\n') || '  - 해당 없음'}\n`, due = (k, done) => S.업무.filter(t => String(t.마감일).startsWith(k) && (done === undefined || (t.상태 === '완료') === done)).sort((a, b) => a.마감일 < b.마감일 ? -1 : 1).map(t => `[${t.사업}] ${t.업무} (${short(t.마감일)})`);
   const done = S.지출.filter(e => e.상태 !== '예정'), spent = done.filter(e => on(e.날짜)), upto = done.filter(e => e.날짜 && e.날짜.slice(0, 4) === String(y) && e.날짜.slice(0, 7) <= m), of = e => S.예산.find(b => b.ID === e.예산ID)?.사업 || '기타', plan = sum(S.예산, '예산액');
   const money = [...new Set(spent.map(of))].map(p => `${p}: ${won(sum(spent.filter(e => of(e) === p), '금액'))}`), diary = G.일지.filter(r => on(r.날짜) && r.내용);
-  return `${y}년 ${n}월 업무 실적 보고\n${block('1. 마친 업무', due(m, true))}${block('2. 마치지 못한 업무', due(m, false))}${block('3. 교육', G.교육.filter(r => on(r.교육일)).map(r => `${r.교육명} (${short(r.교육일)}): 정원 ${r.정원 || 0}명, 신청 ${r.신청 || 0}명, 참석 ${r.참석 || 0}명${r.만족도 ? `, 만족도 ${r.만족도}` : ''}`))}${block('4. 뉴스레터', G.발송성과.filter(r => on(r.발송일)).map(r => `${r.종류} ${r.호} (${short(r.발송일)}): 발송 성공 ${r.발송성공 || 0}명, 오픈율 ${r.오픈율 || 0}%, 클릭률 ${r.클릭률 || 0}%`))}${block('5. 후원', S.후원.filter(p => on(p.최근연락일)).map(p => `${p.후원처}: ${p.상태}, 약정 ${won(p.약정액 || 0)}, 입금 ${won(p.입금액 || 0)}`))}${block('6. 예산 집행', [...money, `이달 합계 ${won(sum(spent, '금액'))}, 올해 누계 ${won(sum(upto, '금액'))} / 예산 ${won(plan)} (${plan ? Math.round(sum(upto, '금액') / plan * 100) : 0}%)`, ...(S.예산변경 || []).filter(c => on(c.날짜)).map(c => { const b = S.예산.find(x => x.ID === String(c.예산ID)); return b && `예산 변경 ${b.사업} ${b.항목}: ${won(c.전금액)} → ${won(c.후금액)}${c.사유 ? `, ${c.사유}` : ''}`; }).filter(Boolean)])}${block('7. 올해 목표(지금 기준)', S.목표.map(g => `${g.목표}: ${g.실적}/${g.목표값}${g.단위}`))}${block('8. 업무일지', [...diary.filter(r => r.구분 !== '특이사항' && r.상태 === '완료').map(r => `${r.날짜.slice(5)} ${r.내용}`), ...diary.filter(r => r.구분 === '특이사항').map(r => `${r.날짜.slice(5)} [특이사항] ${r.내용}`)])}${G.영화제.some(r => on(r.접수일)) ? block('9. 영화제 접수', [`${G.영화제.filter(r => on(r.접수일)).length}편`]) : ''}${block('다음 달 예정 업무', due(next))}`;
+  return `${y}년 ${n}월 업무 실적 보고\n${block('1. 마친 업무', due(m, true))}${block(m === S.today.slice(0, 7) ? '2. 남은 업무' : '2. 마치지 못한 업무', due(m, false))}${block('3. 교육', G.교육.filter(r => on(r.교육일)).map(r => `${r.교육명} (${short(r.교육일)}): 정원 ${r.정원 || 0}명, 신청 ${r.신청 || 0}명, 참석 ${r.참석 || 0}명${r.만족도 ? `, 만족도 ${r.만족도}` : ''}`))}${block('4. 뉴스레터', G.발송성과.filter(r => on(r.발송일)).map(r => `${r.종류} ${r.호} (${short(r.발송일)}): 발송 성공 ${r.발송성공 || 0}명, 오픈율 ${r.오픈율 || 0}%, 클릭률 ${r.클릭률 || 0}%`))}${block('5. 후원', S.후원.filter(p => on(p.최근연락일)).map(p => `${p.후원처}: ${p.상태}, 약정 ${won(p.약정액 || 0)}, 입금 ${won(p.입금액 || 0)}`))}${block('6. 예산 집행', [...money, `이달 합계 ${won(sum(spent, '금액'))}, 올해 누계 ${won(sum(upto, '금액'))} / 예산 ${won(plan)} (${plan ? Math.round(sum(upto, '금액') / plan * 100) : 0}%)`, ...(S.예산변경 || []).filter(c => on(c.날짜)).map(c => { const b = S.예산.find(x => x.ID === String(c.예산ID)); return b && `예산 변경 ${b.사업} ${b.항목}: ${won(c.전금액)} → ${won(c.후금액)}${c.사유 ? `, ${c.사유}` : ''}`; }).filter(Boolean)])}${block('7. 올해 목표(지금 기준)', S.목표.map(g => `${g.목표}: ${g.실적}/${g.목표값}${g.단위}`))}${block('8. 업무일지', [...diary.filter(r => r.구분 !== '특이사항' && r.상태 === '완료').map(r => `${r.날짜.slice(5)} ${r.내용}`), ...diary.filter(r => r.구분 === '특이사항').map(r => `${r.날짜.slice(5)} [특이사항] ${r.내용}`)])}${G.영화제.some(r => on(r.접수일)) ? block('9. 영화제 접수', [`${G.영화제.filter(r => on(r.접수일)).length}편`]) : ''}${block('다음 달 예정 업무', due(next))}`;
 }
 function resultText(p) { // 사업계획, 목표, 기록, 예산, 결과 메모를 모아 결과보고서 글을 만든다.
   const v = S.기록.사업계획.find(x => x.사업 === p), G = S.기록, b = S.예산.filter(x => x.사업 === p), l = S.업무.filter(x => x.사업 === p), prep = G.준비.filter(x => x.사업 === p), n = x => Number(x) || 0;
@@ -1033,6 +1045,7 @@ function live() {
 function closeMenu() { document.body.classList.remove('menu'); $('#bar button').setAttribute('aria-expanded', 'false'); }
 function go() {
   const k = decodeURIComponent(location.hash.slice(1)); view = VIEWS[k] ? k : '홈'; past = {}; closeMenu();
+  if (newer && !pending && !busy && !want) { sessionStorage.opened = newer; return location.reload(); }
   if (!S) return;
   draw(); document.title = `${menuName(view)} · 협의회 업무관리`; scrollTo(0, 0); $('#main').focus({ preventScroll: true });
   if (want) { reveal(want); want = ''; } else $('[data-all]')?.focus();
@@ -1053,7 +1066,7 @@ async function copy(text, html) {
 }
 const gathered = r => { update(r.state); say(`새 글 ${r.result.added}건을 모았습니다.${(r.result.left || []).length ? ` 남은 ${r.result.left.length}곳은 5분 안에 이어서 모읍니다.` : ''}${r.result.failed.length ? ` 읽지 못한 곳: ${r.result.failed.join(', ')}` : ''}`, r.result.failed.length > 0); };
 const built = r => { issue = r; draw(); $('#result').scrollIntoView(); };
-const finish = (fn, month) => confirm(`${month}월호를 스티비에서 발송하셨나요? 다음 호로 넘어가면 직접 쓴 제목과 인사말이 비워집니다.`) && call(fn, [month], s => { issue = null; update(s); }, '발행 완료로 처리했습니다.');
+const finish = (fn, month) => confirm(`${issueName(month)}를 스티비에서 발송하셨나요? 다음 호로 넘어가면 직접 쓴 제목과 인사말이 비워집니다.`) && call(fn, [month], s => { issue = null; update(s); }, '발행 완료로 처리했습니다.');
 // PC와 핸드폰에 앱으로 설치한다. 크롬과 엣지는 설치할 수 있을 때 이 신호를 준다.
 let installer = null;
 const asApp = () => matchMedia('(display-mode: standalone)').matches;
@@ -1075,9 +1088,9 @@ const ACTS = {
     if (x.v === '기업 사회공헌' && !x.menu) corp = { ...corp, tab: '모든 기업', kind: '', q: x.t, n: 40 };
     location.hash = `#${x.v}`;
   },
-  planToDiary: b => call('addRecord', ['일지', [day, '할 일', b.dataset.text, '할 일']], update, '일지에 넣었습니다.'),
+  planToDiary: b => addDiary(day, '할 일', b.dataset.text),
   doneToo: b => { const t = S.업무.find(x => x.ID === b.dataset.id); t.상태 = '완료'; save('업무', t.ID, '상태', '완료'); draw(); },
-  toDiary: b => call('addRecord', ['일지', [day, '할 일', S.업무.find(t => t.ID === b.dataset.id).업무, '할 일']], update, '일지에 넣었습니다.'),
+  toDiary: b => addDiary(day, '할 일', S.업무.find(t => t.ID === b.dataset.id).업무),
   link: b => { const f = S.기록.서식.find(x => x.ID === b.dataset.id); f.상태 = f.상태 === '연결' ? '해제' : '연결'; save('서식', f.ID, '상태', f.상태); draw(); },
   fill: b => call('fillTemplate', [b.dataset.id, day], r => { $('#made').innerHTML = `<p class="glass pad" style="margin-top:12px">${out(r.url, '새 문서 열기')}${r.filled ? '' : ' <span class="late">채울 자리({{날짜}} 등)를 찾지 못해 서식만 복사했습니다.</span>'}</p>`; }, '문서를 만들었습니다.'),
   upStop: () => { up = null; draw(); },
@@ -1102,6 +1115,7 @@ const ACTS = {
   build: () => call('buildIssue', [], built, '원고를 만들었습니다.'), buildStory: () => call('buildStory', [], built, '원고를 만들었습니다.'),
   copyRich: () => copy(issue.html.replace(/<[^>]+>/g, ' '), issue.html), copyHtml: () => copy(issue.html), copySubject: () => copy(issue.subject), copyPrompt: () => copy(issue.prompt),
   copyForm: b => copy(S.기획양식[b.dataset.name]), copyDoc: () => copy(fillDoc()),
+  newReport: () => { if (confirm('직접 고친 글을 버리고 지금 기록으로 다시 만들까요?')) { putDraft(reportKey()); draw(); } },
   copyReport: () => copy($('#report').value),
   copyReportPrompt: () => copy(`아래 월별 업무 실적 자료를 상급자에게 낼 보고서 문체로 다듬어 주세요.\n- 없는 사실, 숫자, 성과는 넣지 마세요.\n- 항목 번호와 순서는 그대로 두세요.\n- '해당 없음'인 항목은 그대로 두세요.\n\n${$('#report').value}`),
   clearDoc: () => { if (!confirm('모든 양식에 적은 빈칸을 비울까요?')) return; blanks = {}; localStorage.removeItem('blanks'); draw(); },
@@ -1171,6 +1185,7 @@ document.addEventListener('input', e => {
   if ('pastq' in d) { past.q = e.target.value; $('#pastrows').innerHTML = pastRows(); }
   if (e.target.form?.dataset.form === 'addExpense') afterSpend(e.target.form);
   if (e.target.form?.dataset.form === 'changeBudget') afterChange(e.target.form);
+  if (e.target.id === 'report') putDraft(reportKey(), e.target.value);
   if (e.target.form) keepDraft(e.target.form);
 });
 document.addEventListener('change', e => {
@@ -1196,7 +1211,7 @@ document.addEventListener('change', e => {
   if (d.pastsel) { past[d.pastsel] = v; $('#pastrows').innerHTML = pastRows(); }
   if (d.case) { cases.find(c => c.ID === d.case).선택 = on; save('타지역사업', d.case, '선택', on); const b = $(`[data-pastkind="${KINDS[3]}"]`); b.textContent = `${KINDS[3]} ${pastScope().filter(c => c.선택).length}`; }
   if ('docfill' in d && v) { Object.assign(blanks, Object.fromEntries(Object.entries(docData(v)).map(([k, x]) => [k, String(x ?? '')]))); localStorage.blanks = JSON.stringify(blanks); draw(); }
-  if (d.tonews && v) { const t = [...S.트렌드, ...Object.values(feeds).flat(), ...(corps ? corps.소식.map(n => ({ ...n, 마감일: '' })) : [])].find(x => x.ID === d.tonews), el = e.target; call('addItem', [v, t.제목, t.링크, '', t.마감일], s => { keep(s); stale(); el.outerHTML = toNews(t); }, `이번 호 '${v}'에 넣었습니다.`); }
+  if (d.tonews && v) { const t = [...S.트렌드, ...Object.values(feeds).flat(), ...(corps ? corps.소식.map(n => ({ ...n, 마감일: '' })) : [])].find(x => x.ID === d.tonews), el = e.target; el.value = ''; call('addItem', [v, t.제목, t.링크, '', t.마감일], s => { keep(s); stale(); el.outerHTML = toNews(t); }, `이번 호 '${v}'에 넣었습니다.`); }
   if ('settleof' in d) { settleOf = v; draw(); }
   if (d.fundname && v.trim()) {
     if (v.trim().startsWith(OWN)) { redraw(); return say('지원금 이름은 자부담과 다르게 적어 주세요.', true); }
@@ -1240,10 +1255,16 @@ document.addEventListener('submit', e => {
     if (c.직접) return direct(() => gcal(c.ID, q.get('id') && `/${encodeURIComponent(q.get('id'))}`, {}, q.get('id') ? 'PATCH' : 'POST', googleBody(q)).then(() => { calDay = day; calMonth = day.slice(0, 7); }), '일정을 저장했습니다.');
     return call(fn, v, () => { plans = {}; calDay = day; calMonth = day.slice(0, 7); draw(); }, '일정을 저장했습니다.');
   }
+  if (f.dataset.tab === '일지') {
+    const text = v[2].trim(); if (!text) return;
+    putDraft(key); addDiary(v[0], v[1], text);
+    return document.querySelector(`[data-tab="일지"] [name="1"][value="${v[1]}"]`).form.elements[2].focus({ preventScroll: true });
+  }
   if (f.dataset.tab === '기업') corps = null;
-  call(fn, fn === 'addRecord' ? [f.dataset.tab, v] : fn === 'saveLeave' ? ['a', 'b', 'c', 'e'].map(k => q.get(k)) : fn === 'shiftPrep' ? [q.get('a'), q.get('b'), q.get('c'), q.getAll('d')] : fn === 'changeBudget' ? ['a', 'b', 'c', 'd', 'e', 'f'].map(k => q.get(k)) : v, s => { putDraft(key); update(s); const again = f.closest('details') && !['settle', 'shiftPrep'].includes(fn) && $(`[data-form="${fn}"]${f.dataset.tab ? `[data-tab="${f.dataset.tab}"]` : ''}`); if (again?.closest('details')) { again.closest('details').open = true; if (fn === 'addExpense') { again.elements.a.value = v[0]; afterSpend(again); } } if (f.dataset.tab === '일지') document.querySelector(`[data-tab="일지"] [name="1"][value="${v[1]}"]`).form.elements[2].focus(); }, fn === 'saveLeave' ? '저장했습니다.' : fn === 'changeBudget' ? '예산을 바꾸고 이력에 남겼습니다.' : fn === 'settle' ? '집행 결과를 저장했습니다.' : fn === 'shiftPrep' ? '마감일을 함께 옮겼습니다.' : '추가했습니다.');
+  call(fn, fn === 'addRecord' ? [f.dataset.tab, v] : fn === 'saveLeave' ? ['a', 'b', 'c', 'e'].map(k => q.get(k)) : fn === 'shiftPrep' ? [q.get('a'), q.get('b'), q.get('c'), q.getAll('d')] : fn === 'changeBudget' ? ['a', 'b', 'c', 'd', 'e', 'f'].map(k => q.get(k)) : v, s => { putDraft(key); update(s); const again = f.closest('details') && !['settle', 'shiftPrep'].includes(fn) && $(`[data-form="${fn}"]${f.dataset.tab ? `[data-tab="${f.dataset.tab}"]` : ''}`); if (again?.closest('details')) { again.closest('details').open = true; if (fn === 'addExpense') { again.elements.a.value = v[0]; afterSpend(again); } } }, fn === 'saveLeave' ? '저장했습니다.' : fn === 'changeBudget' ? '예산을 바꾸고 이력에 남겼습니다.' : fn === 'settle' ? '집행 결과를 저장했습니다.' : fn === 'shiftPrep' ? '마감일을 함께 옮겼습니다.' : '추가했습니다.');
 });
 addEventListener('hashchange', go);
+addEventListener('beforeunload', e => { if (pending || busy) e.preventDefault(); }); // 저장이 끝나기 전에 창을 닫으면 먼저 묻는다.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S && localStorage.token) refresh(); });
 view = VIEWS[decodeURIComponent(location.hash.slice(1))] ? decodeURIComponent(location.hash.slice(1)) : '홈';
 start();
