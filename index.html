@@ -588,7 +588,8 @@ const VIEWS = {
     syncLeave();
     const soon = open().filter(t => daysTo(t.마감일) <= 14), from = newsSources().map(f => f.이름), latest = from.map(n => S.트렌드.find(t => t.출처 === n)).filter(Boolean), edu = S.기록.교육.filter(r => !['종료', '취소'].includes(r.상태) && r.정원);
     const did = diary(S.today).filter(r => r.구분 !== '특이사항');
-    return page(`${Number(S.today.slice(5, 7))}월 ${Number(S.today.slice(8))}일 ${'일월화수목금토'[new Date(`${S.today}T00:00:00Z`).getUTCDay()]}요일`, '', `<div class="kpis" data-live="kpis">${kpis()}</div>
+    const date = `${Number(S.today.slice(5, 7))}월 ${Number(S.today.slice(8))}일 ${'일월화수목금토'[new Date(`${S.today}T00:00:00Z`).getUTCDay()]}요일`;
+    return page(h(S.인사 || date), S.인사 ? date : '', `<div class="kpis" data-live="kpis">${kpis()}</div>
       <div class="two"><div>${planned('week')}${part('오늘 업무일지', did.length ? list(did.map(diaryRow), '') : '<p class="glass empty">아직 적지 않았습니다. <a href="#업무일지">오늘 할 일 적기</a></p>', '<a class="more" href="#업무일지">일지 쓰기</a>')}${part('2주 안에 할 일', list(soon.map(taskRow), '2주 안에 마감되는 일이 없습니다.'), '<a class="more" href="#할 일">모두 보기</a>')}
       ${edu.length ? part('교육 모집', list(edu.map(r => `<div class="row"><div class="grow"><div class="ttl">${h(r.교육명)}</div>${meter(r.교육명, Number(r.신청 || 0), Number(r.정원))}</div><span class="due">${r.신청 || 0}/${r.정원}명</span></div>`), ''), '<a class="more" href="#교육">교육 보기</a>') : ''}
       ${part('올해 목표', `<div data-live="goals">${list(S.목표.map(g => `<div class="row"><div class="grow"><div class="ttl">${h(g.목표)}</div>${meter(g.목표, Number(g.실적), Number(g.목표값))}</div><span class="due">${h(g.실적)}/${h(g.목표값)}${h(g.단위)}</span></div>`), '')}</div>`, '<a class="more" href="#예산과 목표">실적 넣기</a>')}</div>
