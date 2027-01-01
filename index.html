@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#eef6fb">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src 'self' https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src 'self' https://accounts.google.com/gsi/ https://calendar.google.com/calendar/; base-uri 'none'; form-action 'none'">
 <title>협의회 업무관리</title>
 <link rel="icon" href="icon.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -70,6 +70,10 @@ label.f{display:block;font-size:14px;font-weight:500}label.f>:is(input,select,te
 .empty{padding:22px 16px;color:var(--sub)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{min-height:40px;padding:4px 14px;border:1px solid #b5cddd;border-radius:20px;background:#fff;cursor:pointer;font-size:14px}.chips button[aria-pressed=true]{background:var(--deep);border-color:var(--deep);color:#fff}
 .doc{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:20px;align-items:start}.doc textarea.out{min-height:520px;border:0;background:#fff;padding:22px}
+iframe.cal{display:block;width:100%;height:620px;border:0;border-radius:12px;background:#fff}iframe.cal.small{height:380px}
+.month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));overflow:hidden}.month>b{padding:8px 4px;text-align:center;font-size:13px;color:var(--sub)}
+.month>button{display:flex;flex-direction:column;gap:3px;min-width:0;min-height:96px;padding:6px;border:0;border-top:1px solid var(--line);border-right:1px solid var(--line);background:none;text-align:left;cursor:pointer;font-size:13px}.month>button:nth-child(7n){border-right:0}.month>button:hover{background:var(--tint)}.month>button[aria-pressed=true]{background:var(--tint);box-shadow:inset 0 0 0 2px var(--blue)}.month .out{color:var(--sub);opacity:.6}.month .now{color:var(--blue);font-weight:700}
+.ev{display:block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-left:6px;border-left:3px solid var(--c);line-height:1.4}.dot{display:inline-block;width:9px;height:9px;margin-right:6px;border-radius:50%;background:var(--c)}
 iframe.view{width:100%;height:640px;border:1px solid var(--line);border-radius:12px;background:#fff}
 #msg{position:fixed;left:50%;bottom:22px;z-index:20;max-width:min(560px,calc(100vw - 32px));padding:11px 18px;border-radius:10px;background:#12344d;color:#fff;box-shadow:0 10px 30px rgba(0,45,80,.25);transform:translateX(-50%);transition:opacity .2s,transform .2s var(--ease)}#msg.bad{background:#8f2a20}#msg:empty{opacity:0;transform:translate(-50%,12px);pointer-events:none}
 .skel{height:76px;margin-bottom:12px;animation:wait 1.2s ease-in-out infinite alternate}@keyframes wait{to{opacity:.45}}
@@ -83,6 +87,7 @@ iframe.view{width:100%;height:640px;border:1px solid var(--line);border-radius:1
 .menu #side{transform:none;visibility:visible}.menu::after{content:"";position:fixed;inset:0;z-index:10;background:rgba(14,42,62,.4)}
 .kpis{gap:10px}.kpi{padding:13px;gap:10px}.kpi strong{font-size:17px}.kpi i{width:32px;height:32px}
 }
+@media(max-width:820px){.month>button{min-height:62px;padding:4px}.ev{width:100%;height:4px;padding:0;border:0;border-radius:2px;background:var(--c);font-size:0}}
 @media(max-width:400px){.kpi i{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -106,13 +111,13 @@ iframe.view{width:100%;height:640px;border:1px solid var(--line);border-radius:1
 <symbol id="i-pin" viewBox="0 0 24 24"><path d="M4 4h7l9 9-7 7-9-9zM8 8h.01"/></symbol><symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></symbol>
 <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 4v16h16M8 16v-4M13 16V8M18 16v-6"/></symbol><symbol id="i-news" viewBox="0 0 24 24"><path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5"/></symbol>
 <symbol id="i-trend" viewBox="0 0 24 24"><path d="m3 17 6-6 4 4 8-8M15 7h6v6"/></symbol><symbol id="i-sun" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4"/></symbol>
-<symbol id="i-link" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3M14 14h2M8 17h3"/></symbol><symbol id="i-link" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></symbol>
 </defs></svg>
 <script>
 const API_URL = 'https://script.google.com/macros/s/AKfycbzpf9jmXAabpV4s5AZy59204daTxiIK11G4x3b461Q7wXGXCJAa2W4Mp1OF7amTVL8g/exec';
 const CLIENT_ID = '14763188681-i0g9jtvm22rk9q3975g81l016os5om3l.apps.googleusercontent.com';
 
-let S = null, view = '홈', issue = null, book = null, find = { q: '', gu: '', kind: '', change: '' }, news = '전체', prep = '', cases = null, region = '', cut = '사업별', up = null, who = { 사업: '', 분류: '', 상태: '', 순서: '다음 연락일순' }, feeds = {}, month = '', docName = '', blanks = {}, pending = 0;
+let S = null, view = '홈', issue = null, book = null, find = { q: '', gu: '', kind: '', change: '' }, news = '전체', prep = '', cases = null, region = '', cut = '사업별', up = null, who = { 사업: '', 분류: '', 상태: '', 순서: '다음 연락일순' }, feeds = {}, month = '', plans = {}, calMonth = '', calDay = '', docName = '', blanks = {}, pending = 0;
 const $ = q => document.querySelector(q);
 const h = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const link = u => /^https?:\/\//i.test(u) ? h(u) : '';
@@ -169,7 +174,7 @@ async function refresh() {
 }
 
 // ---------- 로그인 ----------
-function signOut() { localStorage.removeItem('token'); localStorage.removeItem('state'); S = null; book = null; cases = null; up = null; feeds = {}; showLogin(); }
+function signOut() { localStorage.removeItem('token'); localStorage.removeItem('state'); S = null; book = null; cases = null; up = null; feeds = {}; plans = {}; showLogin(); }
 function showLogin() {
   $('#app').hidden = true; $('#login').hidden = false;
   if (!CLIENT_ID) { $('#gbtn').textContent = '구글 로그인 설정이 아직 끝나지 않았습니다.'; return; }
@@ -390,12 +395,67 @@ const diaryAdd = (kind, name, hint) => `<form class="row" data-form="addRecord" 
 const diaryRow = r => `<div class="row" style="align-items:center">${r.구분 === '특이사항' ? '' : `<input type="checkbox" aria-label="${h(r.내용)} 완료" data-did="${h(r.ID)}" ${r.상태 === '완료' ? 'checked' : ''}>`}<input class="plain ttl" aria-label="일지 내용" data-save="일지|${h(r.ID)}|내용" value="${h(r.내용)}"></div>`;
 const canFill = f => /\/(document|spreadsheets)\//.test(f.주소);
 
+// ---------- 일정 ----------
+// 서버가 읽을 수 있는 캘린더는 직접 그리고, 나머지는 보는 사람의 구글 로그인으로 열리는 구글 화면을 쓴다.
+const COLORS = ['#3F51B5', '#039BE5', '#33B679', '#F09300', '#8E24AA', '#D50000', '#795548'];
+const colorOf = (p, name) => COLORS[p.calendars.findIndex(c => c.이름 === name) % COLORS.length];
+const lastOf = e => e.끝 === '00:00' && e.끝날 > e.날짜 ? move(e.끝날, -1) : e.끝날;
+const onDay = (p, d) => p.events.filter(e => e.날짜 <= d && lastOf(e) >= d).sort((a, b) => a.시작 < b.시작 ? -1 : a.시작 > b.시작 ? 1 : 0);
+function planned(kind) {
+  const first = `${calMonth}-01`, start = kind === 'month' ? move(first, -new Date(`${first}T00:00:00Z`).getUTCDay()) : S.today, end = move(start, kind === 'month' ? 41 : 6), key = `${start}|${end}`, p = plans[key];
+  if (!p) {
+    plans[key] = { wait: true };
+    api('getSchedule', start, end).then(r => { plans[key] = r; }, e => { plans[key] = { error: e.message }; }).then(() => { const el = $('#plan'); if (el) el.outerHTML = planned(el.dataset.kind); });
+  }
+  return `<div id="plan" data-kind="${kind}">${!p || p.wait ? '<div class="glass skel"></div>'.repeat(2) : p.error ? `<p class="glass empty">일정을 불러오지 못했습니다. ${h(p.error)} ${btn('planAgain', '다시 읽기')}</p>` : kind === 'month' ? shared(p) + monthPlan(p, start) : weekPlan(p, start)}</div>`;
+}
+const googleCal = (l, more) => `https://calendar.google.com/calendar/embed?ctz=Asia%2FSeoul&hl=ko&wkst=1&showPrint=0&showTitle=0${more}${l.map(([id, color]) => `&src=${encodeURIComponent(id)}&color=${encodeURIComponent(color)}`).join('')}`;
+function shared(p, small) {
+  const l = p.calendars.filter(c => !c.연결); if (!l.length) return '';
+  const src = l.map(c => [c.ID, colorOf(p, c.이름)]), phone = innerWidth <= 820;
+  return part(small ? '협의회 일정' : '협의회 캘린더', `<div class="glass"><p class="sub" style="padding:12px 16px">${l.map(c => `<span style="white-space:nowrap;margin-right:12px"><i class="dot" style="--c:${colorOf(p, c.이름)}"></i>${h(c.이름)}</span>`).join('')}</p><iframe class="cal ${small ? 'small' : ''}" title="협의회 구글 캘린더" src="${h(googleCal(src, `${small || phone ? '&mode=AGENDA' : ''}${small ? '' : `&dates=${calMonth.replace('-', '')}01%2F${calMonth.replace('-', '')}28`}`))}"></iframe></div><p class="sub" style="padding:8px 4px">이 브라우저에 로그인한 구글 계정에 권한이 있는 일정만 보입니다. 비어 있으면 기관 계정으로 로그인했는지 확인해 주세요. ${out(googleCal(src, ''), '새 창으로 열기')}</p>`, small ? '<a class="more" href="#일정">일정 보기</a>' : '');
+}
+function eventForm(p, e, d) {
+  const box = (label, name, type, v, more = '') => `<label class="f">${label}<input name="${name}" type="${type}" value="${h(v)}" ${more}></label>`;
+  return `<form class="fields" data-form="saveEvent">${e ? `<input type="hidden" name="cal" value="${h(e.캘린더)}"><input type="hidden" name="id" value="${h(e.ID)}">` : `<label class="f">캘린더<select name="cal">${p.calendars.filter(c => c.수정).sort((a, b) => Boolean(b.ID) - Boolean(a.ID)).map(c => `<option>${h(c.이름)}</option>`).join('')}</select></label><input type="hidden" name="id" value="">`}
+    ${box('일정 이름', 'title', 'text', e?.제목, 'required')}${box('날짜', 'day', 'date', e?.날짜 || d, 'required')}${box('끝나는 날(하루면 비움)', 'last', 'date', e && e.끝날 !== e.날짜 ? e.끝날 : '')}${box('시작 시각(종일이면 비움)', 'from', 'time', e?.시작)}${box('끝 시각', 'to', 'time', e?.끝)}${box('장소', 'place', 'text', e?.장소)}<label class="f wide">메모<textarea name="memo" style="min-height:70px">${h(e?.메모)}</textarea></label>
+    <div class="end"><button class="btn main">${e ? '저장' : '일정 추가'}</button>${e ? btn('dropEvent', '지우기', false, `data-cal="${h(e.캘린더)}" data-id="${h(e.ID)}"`) : ''}</div></form>`;
+}
+function eventRow(p, e, d) {
+  const when = e.시작 ? (e.날짜 < d ? '이어짐' : e.시작) : '종일', can = p.calendars.find(c => c.이름 === e.캘린더).수정 && !e.반복, memo = e.메모.replace(/<[^>]+>/g, ' ');
+  return `<details class="rec"><summary><span class="num" style="min-width:48px">${when}</span><div class="grow"><div class="ttl">${h(e.제목)}</div><div class="sub"><i class="dot" style="--c:${colorOf(p, e.캘린더)}"></i>${h([e.캘린더, e.시작 && e.날짜 === lastOf(e) ? `${e.시작}~${e.끝}` : e.날짜 === lastOf(e) ? '' : `${short(e.날짜)}~${short(lastOf(e))}`, e.장소].filter(Boolean).join(' · '))}</div></div><svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>${can ? eventForm(p, e) : `<div class="pad" style="padding-top:0">${memo ? `<p style="white-space:pre-line">${h(memo)}</p>` : ''}<p class="sub">${e.반복 ? '되풀이되는 일정은' : '다른 팀 일정은'} ${out('https://calendar.google.com/calendar/r', '구글 캘린더')}에서 고쳐 주세요.</p></div>`}</details>`;
+}
+const adder = (p, d) => `<section class="glass pad">${more('일정 추가', eventForm(p, null, d))}</section>`;
+const dayList = (p, d) => `<div class="list glass">${onDay(p, d).map(e => eventRow(p, e, d)).join('')}</div>`;
+function weekPlan(p, start) {
+  const days = [...Array(7)].map((_, i) => move(start, i)).filter(d => onDay(p, d).length);
+  return `${part('7일 일정', days.map(d => `<h3 class="sub" style="margin:8px 4px 6px">${short(d)}${d === S.today ? ' 오늘' : ''}</h3>${dayList(p, d)}`).join('') || `<p class="glass empty">${p.calendars.some(c => c.ID && c.연결) ? '7일 안에 일정이 없습니다.' : "'내 일정'에 적은 일정이 없습니다."}</p>`, '<a class="more" href="#일정">일정 보기</a>')}${adder(p, S.today)}${shared(p, true)}`;
+}
+function monthPlan(p, start) {
+  const days = [...Array(42)].map((_, i) => move(start, i)).filter((d, i, l) => i < 35 || l[35].startsWith(calMonth)), on = onDay(p, calDay);
+  return `<div id="mine">${adder(p, calDay)}${part(p.calendars.some(c => c.ID && c.연결) ? `${Number(calMonth.slice(5))}월 일정` : '내 일정', `<div class="glass month">${[...'일월화수목금토'].map(x => `<b>${x}</b>`).join('')}${days.map(d => { const l = onDay(p, d); return `<button type="button" data-act="pickDay" data-d="${d}" aria-pressed="${d === calDay}" aria-label="${short(d)} 일정 ${l.length}건"><span class="${d === S.today ? 'now' : d.startsWith(calMonth) ? '' : 'out'}">${Number(d.slice(8))}</span>${l.slice(0, 3).map(e => `<span class="ev" style="--c:${colorOf(p, e.캘린더)}">${h(`${e.시작} ${e.제목}`.trim())}</span>`).join('')}${l.length > 3 ? `<span class="sub">+${l.length - 3}</span>` : ''}</button>`; }).join('')}</div>`, `<span class="sub">${p.calendars.filter(c => c.연결).map(c => `<i class="dot" style="--c:${colorOf(p, c.이름)}"></i>${h(c.이름)}`).join(' &nbsp; ')}</span>`)}
+    ${part(short(calDay), on.length ? dayList(p, calDay) : '<p class="glass empty">이날 일정이 없습니다.</p>')}</div>`;
+}
+const moveMonth = n => { const [y, m] = calMonth.split('-').map(Number); calMonth = new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); calDay = S.today.startsWith(calMonth) ? S.today : `${calMonth}-01`; draw(); };
+// 앱이 직접 못 넣는 팀 캘린더는 내용을 채운 구글 등록 화면을 연다.
+function googleAdd(c, q) {
+  const d = x => x.replace(/-/g, ''), last = q.get('last') || q.get('day'), from = q.get('from'), to = q.get('to') || (from < '23:00' ? `${String(Number(from.slice(0, 2)) + 1).padStart(2, '0')}${from.slice(2)}` : '23:59');
+  const dates = from ? `${d(q.get('day'))}T${from.replace(':', '')}00/${d(last)}T${to.replace(':', '')}00` : `${d(q.get('day'))}/${d(move(last, 1))}`;
+  open2(`https://calendar.google.com/calendar/render?${new URLSearchParams({ action: 'TEMPLATE', text: q.get('title'), dates, ctz: 'Asia/Seoul', location: q.get('place'), details: q.get('memo'), src: c.ID, hl: 'ko' })}`);
+  say(`구글 등록 화면을 열었습니다. 캘린더가 '${c.이름}'인지 보고 저장해 주세요.`);
+}
+const open2 = u => window.open(u, '_blank', 'noopener');
+
 const VIEWS = {
+  일정() {
+    calMonth = calMonth || S.today.slice(0, 7); calDay = calDay || S.today;
+    return page('일정', '협의회 캘린더와 내 일정을 함께 봅니다.', planned('month'), `${btn('calBack', '이전 달')}<strong style="align-self:center">${Number(calMonth.slice(0, 4))}년 ${Number(calMonth.slice(5))}월</strong>${btn('calNext', '다음 달')}${btn('planAgain', '다시 읽기')}`);
+  },
   홈() {
     const soon = open().filter(t => daysTo(t.마감일) <= 14), from = newsSources().map(f => f.이름), latest = from.map(n => S.트렌드.find(t => t.출처 === n)).filter(Boolean), edu = S.기록.교육.filter(r => !['종료', '취소'].includes(r.상태) && r.정원);
     const did = diary(S.today).filter(r => r.구분 !== '특이사항');
     return page(`${Number(S.today.slice(5, 7))}월 ${Number(S.today.slice(8))}일 ${'일월화수목금토'[new Date(`${S.today}T00:00:00Z`).getUTCDay()]}요일`, '', `<div class="kpis" data-live="kpis">${kpis()}</div>
-      <div class="two"><div>${part('오늘 업무일지', did.length ? list(did.map(diaryRow), '') : '<p class="glass empty">아직 적지 않았습니다. <a href="#업무일지">오늘 할 일 적기</a></p>', '<a class="more" href="#업무일지">일지 쓰기</a>')}${part('2주 안에 할 일', list(soon.map(taskRow), '2주 안에 마감되는 일이 없습니다.'), '<a class="more" href="#할 일">모두 보기</a>')}
+      <div class="two"><div>${planned('week')}${part('오늘 업무일지', did.length ? list(did.map(diaryRow), '') : '<p class="glass empty">아직 적지 않았습니다. <a href="#업무일지">오늘 할 일 적기</a></p>', '<a class="more" href="#업무일지">일지 쓰기</a>')}${part('2주 안에 할 일', list(soon.map(taskRow), '2주 안에 마감되는 일이 없습니다.'), '<a class="more" href="#할 일">모두 보기</a>')}
       ${edu.length ? part('교육 모집', list(edu.map(r => `<div class="row"><div class="grow"><div class="ttl">${h(r.교육명)}</div>${meter(r.교육명, Number(r.신청 || 0), Number(r.정원))}</div><span class="due">${r.신청 || 0}/${r.정원}명</span></div>`), ''), '<a class="more" href="#교육">교육 보기</a>') : ''}
       ${part('올해 목표', `<div data-live="goals">${list(S.목표.map(g => `<div class="row"><div class="grow"><div class="ttl">${h(g.목표)}</div>${meter(g.목표, Number(g.실적), Number(g.목표값))}</div><span class="due">${h(g.실적)}/${h(g.목표값)}${h(g.단위)}</span></div>`), '')}</div>`, '<a class="more" href="#예산과 목표">실적 넣기</a>')}</div>
       <div>${part('복지 소식', list(latest.map(postRow), '아직 모은 소식이 없습니다. 매일 오전 9시에 모읍니다.'), '<a class="more" href="#복지 소식">모두 보기</a>')}</div></div>`);
@@ -527,7 +587,7 @@ function found() {
 }
 const fillDoc = () => S.문서양식[docName].replace(/\[\[(.+?)\]\]/g, (m, n) => blanks[n] || `[${n}]`);
 
-const MENU = { 오늘: [['홈', 'home'], ['업무일지', 'pen'], ['할 일', 'check']], 사업: [['사업 계획', 'check'], ['사-적인 뉴스', 'mail'], ['협의회 이야기', 'talk'], ['교육', 'book'], ['영화제', 'film'], ['후원', 'heart'], ['예산과 목표', 'coin']], 자료: [['기관 주소록', 'place'], ['연락처', 'user'], ['문서 초안', 'doc'], ['참고 자료', 'link'], ['아카이브', 'box'], ['홍보물', 'pin'], ['결과 메모', 'talk'], ['뉴스레터 성과', 'chart']], 정보: [['복지 소식', 'news'], ['마케팅 트렌드', 'trend']], 개인: [['연차', 'sun'], ['수정 요청', 'talk']] };
+const MENU = { 오늘: [['홈', 'home'], ['업무일지', 'pen'], ['할 일', 'check'], ['일정', 'cal']], 사업: [['사업 계획', 'check'], ['사-적인 뉴스', 'mail'], ['협의회 이야기', 'talk'], ['교육', 'book'], ['영화제', 'film'], ['후원', 'heart'], ['예산과 목표', 'coin']], 자료: [['기관 주소록', 'place'], ['연락처', 'user'], ['문서 초안', 'doc'], ['참고 자료', 'link'], ['아카이브', 'box'], ['홍보물', 'pin'], ['결과 메모', 'talk'], ['뉴스레터 성과', 'chart']], 정보: [['복지 소식', 'news'], ['마케팅 트렌드', 'trend']], 개인: [['연차', 'sun'], ['수정 요청', 'talk']] };
 function menu() {
   const late = open().filter(t => t.마감일 < S.today).length, was = [...document.querySelectorAll('#side details')].filter(d => d.open).map(d => d.dataset.g);
   $('#side').innerHTML = `<a class="logo" href="#홈"><img src="logo.png" alt="부산광역시사회복지협의회"><span>업무관리</span></a>${Object.entries(MENU).map(([g, l]) => `<details data-g="${g}" ${was.includes(g) || l.some(x => x[0] === view) || (!was.length && ['오늘', '사업'].includes(g)) ? 'open' : ''}><summary>${g}<svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>${l.map(([k, i]) => `<a class="go" href="#${k}" ${k === view ? 'aria-current="page"' : ''}>${icon(i)}${k}${k === '할 일' && late ? `<b aria-label="기한 지난 일 ${late}건">${late}</b>` : ''}</a>`).join('')}</details>`).join('')}<div class="foot">${out(S.bookUrl, '업무 시트 열기')}${out(S.requestUrl, '챗GPT 작업요청 시트')}<button data-act="signOut">로그아웃</button></div>`;
@@ -579,6 +639,9 @@ const ACTS = {
   project: b => { prep = b.dataset.p; location.hash = '사업 계획'; },
   regroup: b => { const { k, ids } = b.dataset, l = S.예산.filter(x => ids.split(',').includes(x.ID)), v = prompt(`이 묶음 ${l.length}개 항목의 ${k} 이름`, l[0][k]); if (v === null || v.trim() === l[0][k]) return; l.forEach(x => { x[k] = v.trim(); save('예산', x.ID, k, x[k]); }); draw(); },
   collect: () => call('collectNow', [], gathered), trends: () => call('collectTrendsNow', [], gathered), news: () => { const m = month; call('collectNewsNow', [m], r => { feeds[m] = r.news.items; gathered(r); }); },
+  calBack: () => moveMonth(-1), calNext: () => moveMonth(1), planAgain: () => { plans = {}; draw(); },
+  pickDay: b => { calDay = b.dataset.d; const k = Object.keys(plans).find(x => x.startsWith($('.month [data-d]').dataset.d)); $('#mine').outerHTML = monthPlan(plans[k], k.slice(0, 10)); $(`[data-d="${calDay}"]`).focus(); },
+  dropEvent: b => confirm(`'${b.dataset.cal}' 캘린더에서 이 일정을 지울까요? 이 캘린더를 함께 보는 사람에게도 사라집니다.`) && call('removeEvent', [b.dataset.cal, b.dataset.id], () => { plans = {}; draw(); }, '지웠습니다.'),
   monthBack: () => { const [y, m] = month.split('-').map(Number); month = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; draw(); }, monthNext: () => { const [y, m] = month.split('-').map(Number); month = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; draw(); }, leave: () => call('refreshLeave', [], update, '캘린더를 다시 읽었습니다.'),
   build: () => call('buildIssue', [], built, '원고를 만들었습니다.'), buildStory: () => call('buildStory', [], built, '원고를 만들었습니다.'),
   copyRich: () => copy(issue.html.replace(/<[^>]+>/g, ' '), issue.html), copyHtml: () => copy(issue.html), copySubject: () => copy(issue.subject), copyPrompt: () => copy(issue.prompt),
@@ -638,6 +701,12 @@ function stale() { issue = null; if ($('#result')) $('#result').innerHTML = ''; 
 document.addEventListener('submit', e => {
   e.preventDefault();
   const f = e.target, fn = f.dataset.form, q = new FormData(f), v = [...q.values()];
+  if (fn === 'saveEvent') {
+    const c = Object.values(plans).find(p => p.calendars).calendars.find(x => x.이름 === q.get('cal')), day = q.get('day');
+    if ((q.get('last') || day) < day) return say('끝나는 날이 시작하는 날보다 빠릅니다.', true);
+    if (!c.연결) return q.get('to') && !q.get('from') ? say('시작 시각을 넣어 주세요.', true) : googleAdd(c, q);
+    return call(fn, v, () => { plans = {}; calDay = day; calMonth = day.slice(0, 7); draw(); }, '일정을 저장했습니다.');
+  }
   call(fn, fn === 'addRecord' ? [f.dataset.tab, v] : fn === 'saveLeave' ? ['a', 'b', 'c', 'd', 'e'].map(k => q.get(k)) : v, s => { update(s); if (f.dataset.tab === '일지') document.querySelector(`[data-tab="일지"] [name="1"][value="${v[1]}"]`).form.elements[2].focus(); }, fn === 'saveLeave' ? '저장했습니다.' : '추가했습니다.');
 });
 addEventListener('hashchange', go);
